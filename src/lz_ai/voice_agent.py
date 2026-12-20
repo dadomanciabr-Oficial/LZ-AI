@@ -88,7 +88,7 @@ class _VoiceAudioWorker:
             try:
                 command = self.commands.get(timeout=0.05)
             except queue.Empty:
-                command = ("listen", "")
+                command = ("listen", "", None)
 
             if command is None or self.stop_event.is_set():
                 return
@@ -246,7 +246,8 @@ def run_voice_agent_session(
                             print("Fila cheia: aguarde uma tarefa terminar antes de falar novamente.")
                 elif audio_kind in {"spoken", "discarded"}:
                     with speech_lock:
-                        speech_state["pending"] = max(0, speech_state["pending"] - 1)
+                        if audio_task_id is not None:
+                            speech_state["pending"] = max(0, speech_state["pending"] - 1)
                         remaining_speech = speech_state["pending"]
                     if audio_payload and audio_task_id:
                         interruption = audio_payload
