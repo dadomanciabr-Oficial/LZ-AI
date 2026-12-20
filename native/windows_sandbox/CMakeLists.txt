@@ -7,5 +7,5 @@ endif()
 
 add_executable(lz-ai-appcontainer-probe main.cpp)
 target_compile_features(lz-ai-appcontainer-probe PRIVATE cxx_std_17)
-target_compile_definitions(lz-ai-appcontainer-probe PRIVATE UNICODE _UNICODE WIN32_LEAN_AND_MEAN NOMINMAX)
+target_compile_definitions(lz-ai-appcontainer-probe PRIVATE UNICODE _UNICODE)
 target_link_libraries(lz-ai-appcontainer-probe PRIVATE userenv advapi32 ws2_32)

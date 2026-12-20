@@ -198,6 +198,7 @@ int wmain(int argc, wchar_t* argv[]) {
         if (unapproved_read) return 55;
         error = GetLastError();
         if (error != ERROR_ACCESS_DENIED) { print_error(L"leitura em diretório não autorizado", error); return 56; }
+        std::wcout << L"Leitura em diretório temporário não autorizado bloqueada com ERROR_ACCESS_DENIED.\n";
 
         WSADATA winsock_data{};
         if (WSAStartup(MAKEWORD(2, 2), &winsock_data) != 0) return 60;
