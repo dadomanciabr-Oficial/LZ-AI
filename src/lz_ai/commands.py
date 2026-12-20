@@ -126,7 +126,11 @@ class CommandRunner:
 
         if self.commands_run >= self.max_commands_per_session:
             raise CommandAccessError("Limite de comandos desta sessão atingido.")
-        if self.confirm_command is None or not self.confirm_command(command=list(command), workspace=self.workspace):
+        try:
+            approved = self.confirm_command(list(command), self.workspace) if self.confirm_command else False
+        except (EOFError, KeyboardInterrupt):
+            approved = False
+        if not approved:
             return {
                 "approved": False,
                 "return_code": None,
