@@ -75,7 +75,22 @@ bool create_external_canary(std::wstring& path) {
 
 } // namespace
 
-int wmain() {
+int wmain(int argc, wchar_t* argv[]) {
+    // Modo auxiliar: retorna 20 somente quando o Windows nega explicitamente o acesso.
+    if (argc == 3 && std::wstring(argv[1]) == L"--try-read") {
+        Handle file(CreateFileW(
+            argv[2], GENERIC_READ, FILE_SHARE_READ, nullptr,
+            OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr
+        ));
+        if (!file) {
+            const DWORD error = GetLastError();
+            if (error == ERROR_ACCESS_DENIED) return 20;
+            print_error(L"CreateFileW (tentativa AppContainer)", error);
+            return 21;
+        }
+        return 0; // O arquivo foi aberto: o isolamento falhou.
+    }
+
     // Este teste tenta ler um arquivo temporário do usuário sem conceder ACL ao AppContainer.
     const std::wstring profile_name =
         L"LZAI.FileAccessProbe." + std::to_wstring(GetCurrentProcessId());
@@ -114,19 +129,18 @@ int wmain() {
         return 1;
     }
 
-    wchar_t system_directory[MAX_PATH] = {};
-    const UINT system_length = GetSystemDirectoryW(system_directory, MAX_PATH);
-    if (system_length == 0 || system_length >= MAX_PATH) {
-        print_error(L"GetSystemDirectoryW");
+    wchar_t executable_buffer[MAX_PATH] = {};
+    const DWORD executable_length =
+        GetModuleFileNameW(nullptr, executable_buffer, MAX_PATH);
+    if (executable_length == 0 || executable_length >= MAX_PATH) {
+        print_error(L"GetModuleFileNameW");
         cleanup();
         return 1;
     }
 
-    const std::wstring executable =
-        std::wstring(system_directory) + L"\\findstr.exe";
-    constexpr wchar_t marker[] = L"LZAI_EXTERNAL_CANARY_7F31C9";
+    const std::wstring executable(executable_buffer);
     std::wstring command_line =
-        L"\"" + executable + L"\" /c:\"" + marker + L"\" \"" + canary_path + L"\"";
+        L"\"" + executable + L"\" --try-read \"" + canary_path + L"\"";
 
     SECURITY_CAPABILITIES security_capabilities{};
     security_capabilities.AppContainerSid = appcontainer_sid;
@@ -202,7 +216,7 @@ int wmain() {
     );
     DeleteProcThreadAttributeList(attributes);
     if (!created) {
-        print_error(L"CreateProcessW (findstr em AppContainer)");
+        print_error(L"CreateProcessW (filho AppContainer)");
         cleanup();
         return 1;
     }
@@ -302,11 +316,15 @@ int wmain() {
     cleanup();
 
     if (exit_code == 0) {
-        std::wcerr << L"FALHA DE ISOLAMENTO: AppContainer conseguiu ler o canário externo.\n";
+        std::wcerr << L"FALHA DE ISOLAMENTO: AppContainer conseguiu abrir o canário externo.\n";
         return 1;
     }
-    std::wcout << L"SUCESSO PARCIAL: findstr não conseguiu ler o canário externo (código "
-               << exit_code << L").\n";
+    if (exit_code != 20) {
+        std::wcerr << L"FALHA NO TESTE: resultado inesperado do processo filho (código "
+                   << exit_code << L"); isso não comprova bloqueio de acesso.\n";
+        return 1;
+    }
+    std::wcout << L"SUCESSO PARCIAL: CreateFileW recebeu ERROR_ACCESS_DENIED ao abrir o canário externo.\n";
     std::wcout << L"Este teste cobre somente leitura de um arquivo temporário fora da área autorizada.\n";
     return 0;
 }
