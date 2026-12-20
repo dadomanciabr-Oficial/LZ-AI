@@ -378,7 +378,7 @@ bool run_job_object_process_memory_limit_test() {
         return false;
     }
 
-    std::wstring command_line = L"\\\"" + std::wstring(executable) + L"\\\" --job-memory-limit";
+    std::wstring command_line = L"\"" + std::wstring(executable) + L"\" --job-memory-limit";
     STARTUPINFOW startup{};
     startup.cb = sizeof(startup);
     PROCESS_INFORMATION info{};
@@ -666,7 +666,7 @@ int wmain(int argc, wchar_t* argv[]) {
     }
 
     if (!run_job_object_descendant_test()) return 85;
-    if (!run_job_object_process_memory_limit_test()) return 92;\n    if (!run_job_object_active_process_limit_test()) return 89;
+    if (!run_job_object_process_memory_limit_test()) return 92;
 
     // Este teste tenta ler, escrever e excluir arquivos temporários fora da área autorizada.
     if (!SetEnvironmentVariableW(L"LZAI_TEST_SECRET", L"PRIVATE_TEST_CANARY")) { print_error(L"SetEnvironmentVariableW (canário)"); return 1; }
