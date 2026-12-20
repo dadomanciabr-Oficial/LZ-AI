@@ -52,7 +52,7 @@ A compatibilidade com chamadas de ferramentas varia conforme a versão do Ollama
 - Arquivos binários, caminhos fora do workspace e arquivos acima do limite são rejeitados.
 - O diff é limitado a 30.000 caracteres por edição; alterações maiores precisam ser divididas.
 - Antes de salvar, a LZ AI verifica se o arquivo continua igual ao conteúdo usado na prévia. Se alguém o alterar nesse intervalo, a gravação é cancelada.
-- O modo agente não executa comandos. Essa capacidade será implementada separadamente, com permissões e aprovação.
+- A execução de comandos é limitada à lista Python/Git descrita abaixo e sempre exige confirmação local.
 
 
 ## Execução controlada de comandos
