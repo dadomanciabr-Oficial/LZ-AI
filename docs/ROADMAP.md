@@ -44,6 +44,7 @@
 
 ## Fase 5 — Builds para sistemas-alvo
 - [ ] Empacotamento Windows (EXE/instalador conforme a tecnologia do projeto).
+- [x] Detectar o host Windows 11 e consultar distribuições/versões WSL sem alterar o sistema (`lz-ai --doctor`).
 - [ ] Detectar/configurar WSL2 e uma distribuição Linux.
 - [ ] Preparar workspace Linux controlado e integração explícita de arquivos.
 - [ ] Compilar e empacotar projetos Linux dentro do ambiente Linux/WSL2.
