@@ -135,8 +135,11 @@ int wmain(int argc, wchar_t* argv[]) {
                 print_error(L"DeleteFileW (canário)");
             }
         }
-        if (!DeleteAppContainerProfile(profile_name.c_str())) {
-            print_error(L"DeleteAppContainerProfile");
+        const HRESULT delete_result = DeleteAppContainerProfile(profile_name.c_str());
+        if (FAILED(delete_result)) {
+            const DWORD error = HRESULT_FACILITY(delete_result) == FACILITY_WIN32
+                ? HRESULT_CODE(delete_result) : ERROR_GEN_FAILURE;
+            print_error(L"DeleteAppContainerProfile", error);
         }
         if (appcontainer_sid) {
             FreeSid(appcontainer_sid);
