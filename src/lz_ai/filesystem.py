@@ -38,6 +38,20 @@ def _is_credential_path(relative: Path) -> bool:
     )
 
 
+def _encode_content(content: str, max_bytes: int) -> bytes:
+    if max_bytes < 1:
+        raise ValueError("max_bytes precisa ser maior que zero.")
+    if not isinstance(content, str) or "\x00" in content:
+        raise FileAccessError("O novo conteúdo precisa ser texto UTF-8 válido.")
+    try:
+        encoded = content.encode("utf-8")
+    except UnicodeEncodeError as exc:
+        raise FileAccessError("O novo conteúdo não é texto UTF-8 válido.") from exc
+    if len(encoded) > max_bytes:
+        raise FileAccessError(f"O novo conteúdo excede {max_bytes} bytes.")
+    return encoded
+
+
 class WorkspaceFiles:
     """Oferece operações de arquivos somente dentro de um workspace."""
 
@@ -82,6 +96,7 @@ class WorkspaceFiles:
         if max_entries < 1:
             raise ValueError("max_entries precisa ser maior que zero.")
         start = self._safe_path(relative_path)
+        self._check_visible_path(start)
         if not start.is_dir():
             raise FileAccessError(f"Não é uma pasta: {relative_path}")
 
@@ -150,11 +165,7 @@ class WorkspaceFiles:
         max_bytes: int = 200_000,
     ) -> tuple[str | None, str]:
         """Gera diff de uma edição sem alterar o arquivo."""
-        if not isinstance(new_content, str) or "\x00" in new_content:
-            raise FileAccessError("O novo conteúdo precisa ser texto UTF-8 válido.")
-        if len(new_content.encode("utf-8")) > max_bytes:
-            raise FileAccessError(f"O novo conteúdo excede {max_bytes} bytes.")
-
+        _encode_content(new_content, max_bytes)
         path = self._safe_path(relative_path)
         relative = self._check_visible_path(path)
         if not path.parent.is_dir():
@@ -185,12 +196,7 @@ class WorkspaceFiles:
         max_bytes: int = 200_000,
     ) -> None:
         """Grava texto atomicamente somente se o conteúdo não mudou desde a prévia."""
-        if not isinstance(new_content, str) or "\x00" in new_content:
-            raise FileAccessError("O novo conteúdo precisa ser texto UTF-8 válido.")
-        encoded = new_content.encode("utf-8")
-        if len(encoded) > max_bytes:
-            raise FileAccessError(f"O novo conteúdo excede {max_bytes} bytes.")
-
+        encoded = _encode_content(new_content, max_bytes)
         path = self._safe_path(relative_path)
         self._check_visible_path(path)
         if not path.parent.is_dir():
@@ -217,7 +223,6 @@ class WorkspaceFiles:
                 stream.write(encoded)
                 stream.flush()
                 os.fsync(stream.fileno())
-            # Revalida o caminho imediatamente antes da substituição.
             if self._safe_path(relative_path) != path:
                 raise FileAccessError("O caminho de destino mudou durante a edição.")
             os.replace(temporary_path, path)
