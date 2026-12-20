@@ -97,8 +97,8 @@ class SpeechChunkTests(unittest.TestCase):
         chunks, remainder = take_ready_speech_chunks(
             "um dois tres quatro cinco seis sete", max_chars=10
         )
-        self.assertEqual(chunks, ["um dois", "tres"])
-        self.assertEqual(remainder, "quatro cinco seis sete")
+        self.assertEqual(chunks, ["um dois", "tres", "quatro", "cinco seis"])
+        self.assertEqual(remainder, "sete")
 
     def test_empty_text_returns_no_chunks(self):
         self.assertEqual(split_speech_chunks("  \n "), [])
