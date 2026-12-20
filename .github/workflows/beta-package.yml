@@ -58,3 +58,37 @@ jobs:
           path: dist/*
           if-no-files-found: error
           retention-days: 14
+
+      - name: Montar pacote Beta instalavel
+        shell: pwsh
+        run: |
+          $package = Join-Path $env:RUNNER_TEMP "lz-ai-beta-package"
+          New-Item -ItemType Directory -Force -Path $package | Out-Null
+          Copy-Item dist\\*.whl $package
+          Copy-Item scripts\\install-beta.ps1 $package
+          Copy-Item scripts\\BETA-WINDOWS-LEIA-ME.txt $package
+          Copy-Item scripts\\run-lz-ai.cmd $package
+
+      - name: Testar instalador em pasta limpa
+        shell: pwsh
+        run: |
+          $package = Join-Path $env:RUNNER_TEMP "lz-ai-beta-package"
+          $install = Join-Path $env:RUNNER_TEMP "lz-ai-beta-install-test"
+          & (Join-Path $package "install-beta.ps1") -InstallDir $install
+          if ($LASTEXITCODE -ne 0) { throw "O instalador Beta falhou." }
+          & (Join-Path $install "LZ-AI.cmd") --version
+          if ($LASTEXITCODE -ne 0) { throw "O launcher instalado falhou." }
+
+      - name: Criar ZIP para distribuicao
+        shell: pwsh
+        run: |
+          $package = Join-Path $env:RUNNER_TEMP "lz-ai-beta-package"
+          Compress-Archive -Path (Join-Path $package "*") -DestinationPath "dist\\LZ-AI-Windows-Beta.zip" -Force
+
+      - name: Publicar pacote como artifact temporario
+        uses: actions/upload-artifact@v4
+        with:
+          name: LZ-AI-Windows-Beta
+          path: dist/LZ-AI-Windows-Beta.zip
+          if-no-files-found: error
+          retention-days: 14
