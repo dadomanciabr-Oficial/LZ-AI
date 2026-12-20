@@ -18,7 +18,10 @@ if ([int]$versionParts[0] -lt 3 -or ([int]$versionParts[0] -eq 3 -and [int]$vers
     throw "Versao encontrada: Python $versionText. A LZ-AI Beta exige Python 3.11 ou superior."
 }
 
-& $python.Source -c "import tkinter"`nif ($LASTEXITCODE -ne 0) { throw "O Python instalado nao inclui Tkinter, necessario para a interface grafica." }`n`n$wheel = Get-ChildItem -Path $PSScriptRoot -Filter "lz_ai-*.whl" | Select-Object -First 1
+& $python.Source -c "import tkinter"
+if ($LASTEXITCODE -ne 0) { throw "O Python instalado nao inclui Tkinter, necessario para a interface grafica." }
+
+$wheel = Get-ChildItem -Path $PSScriptRoot -Filter "lz_ai-*.whl" | Select-Object -First 1
 if (-not $wheel) {
     throw "Nao encontrei o arquivo lz_ai-*.whl. Extraia o ZIP completo antes de executar o instalador."
 }
