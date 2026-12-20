@@ -115,6 +115,15 @@ class WorkspaceFilesTests(unittest.TestCase):
             with self.assertRaises(FileAccessError):
                 files.preview_text_write("id_rsa", "private key")
 
+    def test_rejects_listing_hidden_directory_directly(self) -> None:
+        with TemporaryDirectory() as folder:
+            hidden = Path(folder, ".git")
+            hidden.mkdir()
+            Path(hidden, "config").write_text("secret-ish", encoding="utf-8")
+            files = WorkspaceFiles(Workspace(folder))
+            with self.assertRaises(FileAccessError):
+                files.list_files(".git")
+
 
 if __name__ == "__main__":
     unittest.main()
