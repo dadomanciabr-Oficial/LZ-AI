@@ -99,20 +99,42 @@ bool create_workspace_directory(std::wstring& path) {
 bool create_sanitized_environment(std::vector<wchar_t>& block) {
     LPWCH inherited = GetEnvironmentStringsW();
     if (!inherited) { print_error(L"GetEnvironmentStringsW"); return false; }
-    const std::vector<std::wstring> allowed = {L"LOCALAPPDATA", L"SYSTEMROOT", L"WINDIR", L"PATH", L"TEMP", L"TMP", L"PATHEXT", L"COMSPEC"};
+
+    const std::vector<std::wstring> allowed = {
+        L"LOCALAPPDATA", L"SYSTEMROOT", L"WINDIR", L"PATH",
+        L"TEMP", L"TMP", L"PATHEXT", L"COMSPEC"
+    };
+    std::vector<std::wstring> filtered_entries;
     for (const wchar_t* entry = inherited; *entry; entry += wcslen(entry) + 1) {
         std::wstring value(entry);
         const size_t separator = value.find(L'=', value[0] == L'=' ? 1 : 0);
         if (separator == std::wstring::npos) continue;
+
         std::wstring name = value.substr(0, separator);
-        std::transform(name.begin(), name.end(), name.begin(), [](wchar_t ch) { return static_cast<wchar_t>(towupper(ch)); });
+        std::transform(name.begin(), name.end(), name.begin(),
+            [](wchar_t ch) { return static_cast<wchar_t>(towupper(ch)); });
         if (std::find(allowed.begin(), allowed.end(), name) != allowed.end()) {
-            block.insert(block.end(), value.begin(), value.end());
-            block.push_back(L'\0');
+            filtered_entries.push_back(value);
         }
     }
     FreeEnvironmentStringsW(inherited);
-    block.push_back(L'\0');
+
+    // CreateProcessW espera um bloco Unicode terminado em NUL duplo e ordenado.
+    std::sort(filtered_entries.begin(), filtered_entries.end(),
+        [](const std::wstring& left, const std::wstring& right) {
+            const int order = CompareStringOrdinal(
+                left.c_str(), -1, right.c_str(), -1, TRUE);
+            if (order == CSTR_EQUAL) return left < right;
+            if (order == CSTR_LESS_THAN) return true;
+            if (order == CSTR_GREATER_THAN) return false;
+            return left < right;
+        });
+
+    for (const auto& value : filtered_entries) {
+        block.insert(block.end(), value.begin(), value.end());
+        block.push_back(L'\\0');
+    }
+    block.push_back(L'\\0');
     return true;
 }
 
