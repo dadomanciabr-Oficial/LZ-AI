@@ -166,12 +166,12 @@ int run_job_helper(int argc, wchar_t* argv[]) {
                                         MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE);
         if (allocation) {
             VirtualFree(allocation, 0, MEM_RELEASE);
-            std::wcerr << L"Falha: Job Object permitiu alocação acima do limite de memória.\\n";
+            std::wcerr << L"Falha: Job Object permitiu alocação acima do limite de memória.\n";
             return 90;
         }
         const DWORD error = GetLastError();
         if (error != ERROR_NOT_ENOUGH_MEMORY) {
-            std::wcerr << L"Falha: alocação retornou erro inesperado: " << error << L"\\n";
+            std::wcerr << L"Falha: alocação retornou erro inesperado: " << error << L"\n";
             return 91;
         }
         return 0;
@@ -431,18 +431,18 @@ bool run_job_object_process_memory_limit_test() {
     }
     const DWORD wait_result = WaitForSingleObject(process.get(), 5000);
     if (wait_result != WAIT_OBJECT_0) {
-        std::wcerr << L"Falha: helper não terminou após testar o limite de memória.\\n";
+        std::wcerr << L"Falha: helper não terminou após testar o limite de memória.\n";
         TerminateJobObject(job.get(), 1);
         WaitForSingleObject(process.get(), 5000);
         return false;
     }
     DWORD exit_code = 1;
     if (!GetExitCodeProcess(process.get(), &exit_code) || exit_code != 0) {
-        std::wcerr << L"Falha: limite de memória não bloqueou a alocação controlada.\\n";
+        std::wcerr << L"Falha: limite de memória não bloqueou a alocação controlada.\n";
         return false;
     }
 
-    std::wcout << L"Job Object bloqueou alocação de 128 MiB com limite de memória de 64 MiB.\\n";
+    std::wcout << L"Job Object bloqueou alocação de 128 MiB com limite de memória de 64 MiB.\n";
     return true;
 }
 
