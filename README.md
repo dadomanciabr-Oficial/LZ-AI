@@ -14,23 +14,13 @@ Assistente pessoal de IA para desenvolvimento de software, automação e anális
 - **Transparência:** registrar o que o agente leu, alterou, executou e por quê.
 - **Arquivos grandes:** processar conteúdo localmente e em partes quando necessário; limites de APIs externas continuam valendo quando forem usadas.
 
-## Plano de desenvolvimento
-
-1. **Fundação:** estrutura Python, configuração, workspace seguro e testes.
-2. **Agente:** conversa com um modelo de IA e ciclo de ferramentas.
-3. **Ferramentas de desenvolvimento:** leitura/edição de arquivos, terminal controlado, Git e testes.
-4. **Visão:** capturas de tela e análise de interfaces.
-5. **Autocorreção:** executar, observar logs/tela, diagnosticar, corrigir e testar novamente.
-6. **Interface desktop:** aplicativo gráfico com histórico e acompanhamento das tarefas.
-7. **Builds:** empacotamento para Windows e preparação de builds Linux/macOS em ambientes compatíveis.
-
 ## Começar
 
 Requisitos: Python 3.11 ou superior.
 
 ```powershell
 py -3.11 -m venv .venv
-.\.venv\Scripts\Activate.ps1
+.\\.venv\\Scripts\\Activate.ps1
 python -m pip install --upgrade pip
 pip install -e .
 lz-ai --help
@@ -38,9 +28,21 @@ lz-ai --help
 
 No Linux/macOS, crie e ative o ambiente virtual com `python3 -m venv .venv` e o comando de ativação apropriado ao shell.
 
+## Conectar um modelo
+
+A versão atual aceita provedores que implementam OpenAI Chat Completions. Configure `LZ_AI_BASE_URL`, `LZ_AI_MODEL` e, para provedores remotos, `LZ_AI_API_KEY`. Veja [docs/MODELS.md](docs/MODELS.md).
+
+Depois execute:
+
+```powershell
+lz-ai --chat
+```
+
+Não salve chaves de API no repositório. Chamadas remotas podem gerar cobrança e estão sujeitas aos limites do provedor. O endpoint local do Ollama pode ser usado sem chave de API.
+
 ## Estado atual
 
-A fundação inicial está em construção. Ainda não há conexão com modelo de IA, execução autônoma de comandos ou controle de mouse/teclado. Esses recursos serão adicionados em etapas, com permissões explícitas e testes.
+A LZ AI já possui uma CLI conversacional inicial. Ainda não há execução autônoma de comandos, edição de arquivos pelo modelo, controle de mouse/teclado, visão ou anexos. Esses recursos serão adicionados em etapas, com permissões explícitas e testes.
 
 ## Licenças e referências
 
