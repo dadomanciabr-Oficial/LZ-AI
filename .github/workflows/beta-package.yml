@@ -81,6 +81,9 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw "O launcher CLI instalado falhou." }
           & (Join-Path $install ".venv\Scripts\python.exe") -c "import tkinter; from lz_ai.gui import LZAIDesktop"
           if ($LASTEXITCODE -ne 0) { throw "A interface grafica nao pode ser importada." }
+          if (-not (Test-Path (Join-Path $install "LZ-AI.vbs"))) { throw "O launcher sem terminal nao foi criado." }
+          $shortcut = Join-Path $env:APPDATA "Microsoft\Windows\Start Menu\Programs\LZ-AI.lnk"
+          if (-not (Test-Path $shortcut)) { throw "O atalho do menu Iniciar nao foi criado." }
 
       - name: Criar ZIP para distribuicao
         shell: pwsh
