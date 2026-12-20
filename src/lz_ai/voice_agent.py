@@ -114,6 +114,7 @@ def run_voice_agent_session(
     reader.start()
     audio = _VoiceAudioWorker(voice_io)
     audio.start()
+    agent.set_progress_callback(audio.speak)
     state = VoiceStateMachine()
     state.transition(VoiceState.LISTENING)
     pending_speech = 0
@@ -239,6 +240,7 @@ def run_voice_agent_session(
         print(f"Erro no modo de voz do agente: {_safe_text(str(exc))}")
         return 2
     finally:
+        agent.set_progress_callback(None)
         audio.close()
         broker.close()
         session.close(wait=True, cancel_pending=True)
