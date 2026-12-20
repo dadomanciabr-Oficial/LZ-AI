@@ -153,11 +153,16 @@ class SerialTaskQueue:
                 try:
                     result = task.operation(task.cancel)
                 except Exception as exc:
-                    self._events.put(
-                        TaskEvent(
-                            task.task_id, TaskEventKind.FAILED, error=str(exc)
+                    if task.cancel.is_set():
+                        self._events.put(
+                            TaskEvent(task.task_id, TaskEventKind.CANCELLED)
                         )
-                    )
+                    else:
+                        self._events.put(
+                            TaskEvent(
+                                task.task_id, TaskEventKind.FAILED, error=str(exc)
+                            )
+                        )
                 else:
                     kind = (
                         TaskEventKind.CANCELLED
