@@ -7,6 +7,7 @@ from pathlib import Path
 import re
 import shutil
 import subprocess
+import threading
 import unicodedata
 from typing import Callable, Sequence
 
@@ -72,6 +73,22 @@ def _safe_output(value: str, limit: int) -> tuple[str, bool]:
     return cleaned[:limit], len(cleaned) > limit
 
 
+def _capture_output(stream, limit_bytes: int) -> tuple[bytes, bool]:
+    """Drena o pipe inteiro, mas mantém no máximo limit_bytes em memória."""
+    captured = bytearray()
+    truncated = False
+    while True:
+        chunk = stream.read(4096)
+        if not chunk:
+            break
+        remaining = limit_bytes - len(captured)
+        if remaining > 0:
+            captured.extend(chunk[:remaining])
+        if len(chunk) > remaining:
+            truncated = True
+    return bytes(captured), truncated
+
+
 class CommandRunner:
     """Executa apenas comandos conhecidos, sem shell e após aprovação local."""
 
@@ -108,6 +125,11 @@ class CommandRunner:
         ):
             raise CommandAccessError("Argumentos inválidos ou excessivamente longos.")
         argv = list(command)
+        if argv[0].lower() == "git" and len(argv) > 1 and argv[1] == "diff":
+            # Evita que a configuração Git do usuário invoque diff externo/textconv.
+            for safety_flag in ("--no-ext-diff", "--no-textconv"):
+                if safety_flag not in argv:
+                    argv.append(safety_flag)
         if not _allowed(argv):
             raise CommandAccessError(
                 "Comando não permitido. Use apenas testes, builds e consultas Git predefinidas."
@@ -127,7 +149,7 @@ class CommandRunner:
         if self.commands_run >= self.max_commands_per_session:
             raise CommandAccessError("Limite de comandos desta sessão atingido.")
         try:
-            approved = self.confirm_command(list(command), self.workspace) if self.confirm_command else False
+            approved = self.confirm_command(list(argv), self.workspace) if self.confirm_command else False
         except (EOFError, KeyboardInterrupt):
             approved = False
         if not approved:
@@ -158,8 +180,9 @@ class CommandRunner:
             "GIT_TERMINAL_PROMPT": "0",
             "GIT_PAGER": "cat",
         })
+        process = None
         try:
-            result = subprocess.run(
+            process = subprocess.Popen(
                 argv,
                 cwd=self.workspace,
                 env=env,
@@ -167,31 +190,46 @@ class CommandRunner:
                 stdin=subprocess.DEVNULL,
                 stdout=subprocess.PIPE,
                 stderr=subprocess.STDOUT,
-                text=True,
-                encoding="utf-8",
-                errors="replace",
-                timeout=self.timeout_seconds,
-                check=False,
+                bufsize=0,
             )
-            output, truncated = _safe_output(result.stdout or "", self.max_output_chars)
+            captured: dict[str, object] = {}
+            capture_limit = self.max_output_chars * 4
+            reader = threading.Thread(
+                target=lambda: captured.update(
+                    zip(("data", "truncated"), _capture_output(process.stdout, capture_limit))
+                ),
+                daemon=True,
+            )
+            reader.start()
+            timed_out = False
+            try:
+                return_code = process.wait(timeout=self.timeout_seconds)
+            except subprocess.TimeoutExpired:
+                timed_out = True
+                process.kill()
+                return_code = process.wait()
+            reader.join(timeout=2)
+            if reader.is_alive():
+                # Um processo filho pode herdar o pipe; não deixamos a thread bloquear o agente.
+                if process.stdout:
+                    process.stdout.close()
+                reader.join(timeout=1)
+                captured["truncated"] = True
+            raw = captured.get("data", b"")
+            output_text = raw.decode("utf-8", errors="replace") if isinstance(raw, bytes) else ""
+            output, char_truncated = _safe_output(output_text, self.max_output_chars)
+            truncated = bool(captured.get("truncated", False)) or char_truncated
+            if timed_out:
+                output += "\n[Tempo máximo de execução excedido.]"
             return {
                 "approved": True,
-                "return_code": result.returncode,
-                "timed_out": False,
+                "return_code": return_code,
+                "timed_out": timed_out,
                 "output": output,
-                "output_truncated": truncated,
-            }
-        except subprocess.TimeoutExpired as exc:
-            raw = exc.stdout or ""
-            if isinstance(raw, bytes):
-                raw = raw.decode("utf-8", errors="replace")
-            output, truncated = _safe_output(str(raw), self.max_output_chars)
-            return {
-                "approved": True,
-                "return_code": None,
-                "timed_out": True,
-                "output": output + "\n[Tempo máximo de execução excedido.]",
                 "output_truncated": truncated,
             }
         except OSError as exc:
             raise CommandAccessError(f"Não foi possível iniciar o comando: {exc}") from exc
+        finally:
+            if process is not None and process.stdout:
+                process.stdout.close()
