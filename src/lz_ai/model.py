@@ -10,6 +10,7 @@ import os
 from dataclasses import dataclass
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
+from typing import Any
 
 
 class ModelError(RuntimeError):
@@ -30,16 +31,13 @@ class ModelConfig:
         api_key = os.getenv("LZ_AI_API_KEY")
 
         if not model:
-            raise ModelError(
-                "Defina LZ_AI_MODEL com o nome do modelo que deseja utilizar."
-            )
+            raise ModelError("Defina LZ_AI_MODEL com o nome do modelo que deseja utilizar.")
 
         is_local = "localhost" in base_url or "127.0.0.1" in base_url
         if not api_key and not is_local:
             raise ModelError(
                 "Defina LZ_AI_API_KEY. Para Ollama local, a chave pode ficar vazia."
             )
-
         return cls(base_url=base_url, model=model, api_key=api_key)
 
 
@@ -49,12 +47,21 @@ class OpenAICompatibleModel:
     def __init__(self, config: ModelConfig) -> None:
         self.config = config
 
-    def reply(self, messages: list[dict[str, str]]) -> str:
-        payload = {
+    def complete(
+        self,
+        messages: list[dict[str, Any]],
+        *,
+        tools: list[dict[str, Any]] | None = None,
+    ) -> dict[str, Any]:
+        payload: dict[str, Any] = {
             "model": self.config.model,
             "messages": messages,
             "stream": False,
         }
+        if tools:
+            payload["tools"] = tools
+            payload["tool_choice"] = "auto"
+
         headers = {"Content-Type": "application/json"}
         if self.config.api_key:
             headers["Authorization"] = f"Bearer {self.config.api_key}"
@@ -65,7 +72,6 @@ class OpenAICompatibleModel:
             headers=headers,
             method="POST",
         )
-
         try:
             with urlopen(request, timeout=self.config.timeout_seconds) as response:
                 result = json.loads(response.read().decode("utf-8"))
@@ -78,10 +84,16 @@ class OpenAICompatibleModel:
             raise ModelError("O provedor retornou uma resposta inválida.") from exc
 
         try:
-            content = result["choices"][0]["message"]["content"]
+            message = result["choices"][0]["message"]
         except (KeyError, IndexError, TypeError) as exc:
-            raise ModelError("A resposta do provedor não contém texto reconhecível.") from exc
+            raise ModelError("A resposta do provedor não contém uma mensagem reconhecível.") from exc
+        if not isinstance(message, dict):
+            raise ModelError("O provedor retornou uma mensagem inválida.")
+        return message
 
+    def reply(self, messages: list[dict[str, Any]]) -> str:
+        message = self.complete(messages)
+        content = message.get("content")
         if not isinstance(content, str) or not content.strip():
             raise ModelError("O modelo retornou uma resposta vazia.")
         return content.strip()
