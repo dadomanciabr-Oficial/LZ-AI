@@ -20,12 +20,12 @@ class HostDetectionTests(unittest.TestCase):
 
 class WslParsingTests(unittest.TestCase):
     def test_parses_wsl_versions_and_default_marker(self):
-        output = "  NAME                   STATE           VERSION\\n* Ubuntu                 Running         2\\n  Debian                 Stopped         1\\n"
+        output = "  NAME                   STATE           VERSION\n* Ubuntu                 Running         2\n  Debian                 Stopped         1\n"
         result = parse_wsl_verbose_output(output)
         self.assertEqual([(item.name, item.version) for item in result], [("Ubuntu", 2), ("Debian", 1)])
 
     def test_parses_utf16_output(self):
-        output = "  NAME      STATE    VERSION\\n* Ubuntu    Running  2\\n".encode("utf-16")
+        output = "  NAME      STATE    VERSION\n* Ubuntu    Running  2\n".encode("utf-16")
         result = parse_wsl_verbose_output(output)
         self.assertEqual(len(result), 1)
         self.assertEqual(result[0].version, 2)
@@ -44,7 +44,12 @@ class WslDetectionTests(unittest.TestCase):
         self.assertIn("não encontrado", result.error)
 
     def test_detects_wsl2_distribution_without_modifying_system(self):
-        run = Mock(return_value=CompletedProcess(args=["wsl.exe", "--list", "--verbose"], returncode=0, stdout="  NAME      STATE    VERSION\\n* Ubuntu    Running  2\\n", stderr=""))
+        run = Mock(return_value=CompletedProcess(
+            args=["wsl.exe", "--list", "--verbose"],
+            returncode=0,
+            stdout="  NAME      STATE    VERSION\n* Ubuntu    Running  2\n",
+            stderr="",
+        ))
         result = detect_wsl(system="Windows", which=lambda name: "wsl.exe", run=run)
         self.assertTrue(result.available)
         self.assertTrue(result.has_wsl2)
