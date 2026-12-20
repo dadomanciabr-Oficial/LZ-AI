@@ -78,7 +78,7 @@ Usar Job Objects para controlar a árvore de processos e impor limites/encerrame
 
 O protótipo nativo agora cria um diretório temporário exclusivo, adiciona uma ACE ao DACL desse diretório para o SID do AppContainer (com herança para arquivos e subpastas) e valida no processo restrito que consegue criar, escrever, ler e excluir um arquivo ali. Em paralelo, tenta ler, abrir para escrita e excluir três arquivos-canário irmãos, fora do workspace, exigindo `ERROR_ACCESS_DENIED` em cada tentativa.
 
-Essa prova é deliberadamente estreita: o workspace é criado pelo próprio teste e a permissão é concedida diretamente por ACL. Ela ainda não demonstra que o LZ-AI consegue compartilhar com segurança qualquer pasta escolhida pelo usuário, nem que o runtime Python e suas dependências podem ser carregados sem ampliar o acesso. Também não cobre rede, credenciais, processos descendentes ou limites completos. Não habilitar execução de código do agente com base somente nesta prova.
+Essa prova é deliberadamente estreita: o workspace é criado pelo próprio teste e a permissão é concedida diretamente por ACL. Ela ainda não demonstra que o LZ-AI consegue compartilhar com segurança qualquer pasta escolhida pelo usuário, nem que o runtime Python e suas dependências podem ser carregados sem ampliar o acesso. Também não cobre rede, credenciais, controle completo de processos descendentes ou limites completos. Um teste separado confirma somente que `ActiveProcessLimit = 1` bloqueia uma tentativa controlada de criar processo adicional. Não habilitar execução de código do agente com base somente nesta prova.
 
 ### Pontos que precisam ser provados
 
@@ -87,7 +87,7 @@ Essa prova é deliberadamente estreita: o workspace é criado pelo próprio test
 - Conceder acesso somente de leitura aos binários/runtime e bibliotecas estritamente necessários.
 - Conceder leitura/escrita ao workspace escolhido e ao diretório temporário da execução, sem abrir o perfil do usuário.
 - Confirmar bloqueio de rede de saída e entrada por padrão.
-- Associar o processo a um Job Object com limites e encerramento de todos os processos descendentes. A prova atual de CI deve incluir ao menos uma árvore simples pai/filho e verificar ambos os términos; cenários mais complexos ainda exigem testes adversariais.
+- Associar o processo a um Job Object com limites e encerramento de todos os processos descendentes. A prova atual de CI deve incluir ao menos uma árvore simples pai/filho e verificar ambos os términos; cenários mais complexos ainda exigem testes adversariais. A CI também deve provar que `ActiveProcessLimit = 1` bloqueia a criação de um processo adicional com `ERROR_NOT_ENOUGH_QUOTA`.
 - Se o runtime Python instalado não puder ser usado com segurança dentro do contêiner, preparar um runtime dedicado e mínimo; não ampliar permissões para fazer o teste passar.
 
 A implementação pode exigir um pequeno helper nativo (C/C++ ou Rust) para as APIs de criação de processo e atributos de segurança. Não simular AppContainer com apenas diretório temporário, usuário comum, diretório de trabalho ou Job Object.

@@ -15,6 +15,7 @@ Este diretório contém uma **prova técnica de segurança em CI**, ainda não i
 - Mantém `LOCALAPPDATA` na allowlist do ambiente mínimo usado para iniciar o AppContainer.
 - Confirma `TokenIsAppContainer = 1`, associa o processo suspenso a um Job Object e aplica limites configurados de processos ativos e memória por processo, além de timeout para a prova.
 - Executa um teste separado de Job Object: um processo auxiliar cria um descendente; `TerminateJobObject` deve encerrar ambos, e o teste aguarda os dois handles sinalizarem término.
+- Executa outro teste isolado com `ActiveProcessLimit = 1`: o processo auxiliar tenta iniciar um descendente e exige `ERROR_NOT_ENOUGH_QUOTA`, confirmando que o Job Object bloqueou a criação acima do limite.
 
 ## Limites importantes
 
@@ -25,6 +26,7 @@ Os testes demonstram somente os casos específicos listados acima em um runner W
 - proteção contra credenciais obtidas por outros meios ou acesso indireto ao perfil do usuário;
 - isolamento completo do runtime Python e de todas as bibliotecas necessárias;
 - controle completo de processos descendentes em todos os cenários; o teste adicional comprova somente uma árvore simples, criada pelo próprio helper, em um runner de CI;
+- aplicação de limites de processos em todos os cenários; a prova adicional confirma somente o bloqueio de uma tentativa de criação quando o limite ativo está em 1;
 - limites completos de CPU, disco e saída;
 - segurança do compartilhamento de qualquer pasta arbitrária escolhida pelo usuário;
 - integração com o agente Python ou com o executor de comandos.
