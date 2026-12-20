@@ -253,7 +253,7 @@ def run_agent_with_foreground_approval(
                 request = broker.next_request(timeout=0.1)
             except queue.Empty:
                 continue
-            print("\\n" + "=" * 72)
+            print("\n" + "=" * 72)
             print("AUTORIZAÇÃO NECESSÁRIA — nenhuma alteração foi aplicada ainda.")
             print(f"Tipo: {_safe_terminal_text(request.kind)}")
             print(f"Resumo: {_safe_terminal_text(request.summary)}")
