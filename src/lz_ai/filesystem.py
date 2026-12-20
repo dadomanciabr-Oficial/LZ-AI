@@ -195,7 +195,7 @@ class WorkspaceFiles:
                     raise FileAccessError("O offset solicitado ultrapassa o tamanho do arquivo.")
                 if 0 < offset_bytes < file_size:
                     stream.seek(offset_bytes - 1)
-                    if stream.read(1) != b"\\n":
+                    if stream.read(1) != b"\n":
                         raise FileAccessError(
                             "O offset precisa apontar para o início de uma linha."
                         )
