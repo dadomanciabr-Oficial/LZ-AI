@@ -16,7 +16,8 @@ dependencies = []
 voice = ["sounddevice>=0.4.6"]
 
 [project.scripts]
-lz-ai = "lz_ai.cli:main"\nlz-ai-gui = "lz_ai.gui:launch_gui"
+lz-ai = "lz_ai.cli:main"
+lz-ai-gui = "lz_ai.gui:launch_gui"
 
 [tool.setuptools]
 package-dir = {"" = "src"}
