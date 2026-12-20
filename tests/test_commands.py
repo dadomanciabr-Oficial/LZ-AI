@@ -1,11 +1,18 @@
 """Testes do executor controlado de comandos."""
 
+from io import BytesIO
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch, Mock
 
-from lz_ai.commands import CommandAccessError, CommandRunner, _allowed, _safe_output
+from lz_ai.commands import (
+    CommandAccessError,
+    CommandRunner,
+    _allowed,
+    _capture_output,
+    _safe_output,
+)
 
 
 class CommandPolicyTests(unittest.TestCase):
@@ -31,33 +38,43 @@ class CommandPolicyTests(unittest.TestCase):
                 self.assertFalse(_allowed(command))
 
     def test_sanitizes_and_truncates_output(self):
-        output, truncated = _safe_output("ok\x1b[31mred\x1b[0m", 5)
+        output, truncated = _safe_output("ok\\x1b[31mred\\x1b[0m", 5)
         self.assertEqual(output, "ok[31")
         self.assertTrue(truncated)
+
+    def test_capture_keeps_memory_bounded_and_drains_remaining_output(self):
+        stream = BytesIO(b"abcdefghij")
+        captured, truncated = _capture_output(stream, 5)
+        self.assertEqual(captured, b"abcde")
+        self.assertTrue(truncated)
+        self.assertEqual(stream.read(), b"")
 
 
 class CommandRunnerTests(unittest.TestCase):
     def test_requires_approval_before_starting_process(self):
         with TemporaryDirectory() as folder:
             runner = CommandRunner(folder, confirm_command=lambda command, workspace: False)
-            with patch("lz_ai.commands.subprocess.run") as run:
+            with patch("lz_ai.commands.subprocess.Popen") as popen:
                 result = runner.run(["python", "-m", "unittest"])
-            run.assert_not_called()
+            popen.assert_not_called()
             self.assertFalse(result["approved"])
 
     def test_runs_without_shell_and_inside_workspace_after_approval(self):
         with TemporaryDirectory() as folder:
             approval = Mock(return_value=True)
             runner = CommandRunner(folder, confirm_command=approval)
-            completed = Mock(returncode=0, stdout="testes ok")
+            process = Mock()
+            process.stdout = BytesIO(b"testes ok")
+            process.wait.return_value = 0
+            process.returncode = 0
             with patch("lz_ai.commands.shutil.which", return_value="/usr/bin/python"), patch(
-                "lz_ai.commands.subprocess.run", return_value=completed
-            ) as run:
+                "lz_ai.commands.subprocess.Popen", return_value=process
+            ) as popen:
                 result = runner.run(["python", "-m", "unittest"])
             self.assertEqual(result["return_code"], 0)
             self.assertEqual(result["output"], "testes ok")
-            self.assertFalse(run.call_args.kwargs["shell"])
-            self.assertEqual(run.call_args.kwargs["cwd"], Path(folder).resolve())
+            self.assertFalse(popen.call_args.kwargs["shell"])
+            self.assertEqual(popen.call_args.kwargs["cwd"], Path(folder).resolve())
             approval.assert_called_once()
 
     def test_rejects_executable_inside_workspace(self):
@@ -80,10 +97,10 @@ class CommandRunnerTests(unittest.TestCase):
 
             runner = CommandRunner(folder, confirm_command=interrupted)
             with patch("lz_ai.commands.shutil.which", return_value="/usr/bin/python"), patch(
-                "lz_ai.commands.subprocess.run"
-            ) as run:
+                "lz_ai.commands.subprocess.Popen"
+            ) as popen:
                 result = runner.run(["python", "-m", "unittest"])
-            run.assert_not_called()
+            popen.assert_not_called()
             self.assertFalse(result["approved"])
 
 
