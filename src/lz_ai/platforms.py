@@ -61,11 +61,13 @@ def detect_host(*, system: str | None = None, windows_build: int | None = None) 
 def _decode_wsl_output(raw: bytes | str) -> str:
     if isinstance(raw, str):
         return raw.replace("\x00", "")
-    if raw.startswith((b"\xff\xfe", b"\xfe\xff")) or b"\x00" in raw:
+    if raw.startswith((b"\xff\xfe", b"\xfe\xff")):
         try:
             return raw.decode("utf-16")
         except UnicodeError:
             pass
+    if b"\x00" in raw:
+        return raw.decode("utf-16le", errors="replace")
     return raw.decode("utf-8", errors="replace")
 
 
