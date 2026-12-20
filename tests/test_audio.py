@@ -13,6 +13,25 @@ class AudioHelperTests(unittest.TestCase):
     def test_rms_detects_nonzero_samples(self):
         self.assertGreater(LocalVoiceIO._rms(b"\x10\x00" * 16), 0)
 
+    @patch.object(LocalVoiceIO, "_resolve_executable", return_value="fake-audio-tool")
+    @patch("pathlib.Path.is_file", return_value=True)
+    def test_constructor_stores_barge_in_threshold(self, is_file, resolve):
+        audio = LocalVoiceIO(
+            "whisper", "whisper.bin", "piper", "voice.onnx",
+            threshold=500, barge_in_threshold=1750,
+        )
+        self.assertEqual(audio.threshold, 500)
+        self.assertEqual(audio.barge_in_threshold, 1750)
+
+    @patch.object(LocalVoiceIO, "_resolve_executable", return_value="fake-audio-tool")
+    @patch("pathlib.Path.is_file", return_value=True)
+    def test_constructor_rejects_invalid_barge_in_threshold(self, is_file, resolve):
+        with self.assertRaises(VoiceAudioError):
+            LocalVoiceIO(
+                "whisper", "whisper.bin", "piper", "voice.onnx",
+                barge_in_threshold=50,
+            )
+
     @patch("lz_ai.audio.os.getenv")
     def test_from_env_reports_all_missing_settings(self, getenv):
         getenv.return_value = None
