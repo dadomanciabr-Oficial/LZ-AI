@@ -68,6 +68,12 @@ Investigar AppContainer/Low Privilege AppContainer para isolamento de arquivos, 
 Usar Job Objects para controlar a árvore de processos e impor limites/encerramento em grupo. Job Objects **não substituem** AppContainer: sozinhos não restringem acesso a arquivos ou rede.
 - [Job Objects](https://learn.microsoft.com/en-us/windows/win32/procthread/job-objects)
 
+### Prova inicial de allowlist do workspace (ainda não é backend de produção)
+
+O protótipo nativo agora cria um diretório temporário exclusivo, adiciona uma ACE ao DACL desse diretório para o SID do AppContainer (com herança para arquivos e subpastas) e valida no processo restrito que consegue criar, escrever, ler e excluir um arquivo ali. Em paralelo, tenta ler, abrir para escrita e excluir três arquivos-canário irmãos, fora do workspace, exigindo `ERROR_ACCESS_DENIED` em cada tentativa.
+
+Essa prova é deliberadamente estreita: o workspace é criado pelo próprio teste e a permissão é concedida diretamente por ACL. Ela ainda não demonstra que o LZ-AI consegue compartilhar com segurança qualquer pasta escolhida pelo usuário, nem que o runtime Python e suas dependências podem ser carregados sem ampliar o acesso. Também não cobre rede, credenciais, processos descendentes ou limites completos. Não habilitar execução de código do agente com base somente nesta prova.
+
 ### Pontos que precisam ser provados
 
 - Criar/obter uma identidade AppContainer exclusiva para a execução.
