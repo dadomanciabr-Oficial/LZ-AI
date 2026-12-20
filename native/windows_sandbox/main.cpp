@@ -159,6 +159,8 @@ bool create_external_canary(std::wstring& path) {
 
 
 int run_job_helper(int argc, wchar_t* argv[]) {
+    if (argc == 2 && std::wstring(argv[1]) == L"--job-memory-config") return 0;
+
     if (argc == 2 && std::wstring(argv[1]) == L"--job-process-limit") {
         wchar_t executable[MAX_PATH] = {};
         const DWORD length = GetModuleFileNameW(nullptr, executable, MAX_PATH);
@@ -349,6 +351,81 @@ bool run_job_object_descendant_test() {
     }
 
     std::wcout << L"Job Object encerrou o processo auxiliar e seu descendente.\n";
+    return true;
+}
+
+bool run_job_object_process_memory_limit_config_test() {
+    wchar_t executable[MAX_PATH] = {};
+    const DWORD length = GetModuleFileNameW(nullptr, executable, MAX_PATH);
+    if (length == 0 || length >= MAX_PATH) {
+        print_error(L"GetModuleFileNameW (limite de memória)");
+        return false;
+    }
+
+    std::wstring command_line = L"\"" + std::wstring(executable) + L"\" --job-memory-config";
+    STARTUPINFOW startup{};
+    startup.cb = sizeof(startup);
+    PROCESS_INFORMATION info{};
+    if (!CreateProcessW(executable, command_line.data(), nullptr, nullptr, FALSE,
+                        CREATE_SUSPENDED | CREATE_NO_WINDOW, nullptr, nullptr,
+                        &startup, &info)) {
+        print_error(L"CreateProcessW (limite de memória)");
+        return false;
+    }
+    Handle process(info.hProcess);
+    Handle thread(info.hThread);
+    Handle job(CreateJobObjectW(nullptr, nullptr));
+    if (!job) {
+        print_error(L"CreateJobObjectW (limite de memória)");
+        TerminateProcess(process.get(), 1);
+        WaitForSingleObject(process.get(), 5000);
+        return false;
+    }
+
+    constexpr SIZE_T memory_limit = 64ull * 1024ull * 1024ull;
+    JOBOBJECT_EXTENDED_LIMIT_INFORMATION limits{};
+    limits.BasicLimitInformation.LimitFlags =
+        JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE | JOB_OBJECT_LIMIT_PROCESS_MEMORY;
+    limits.ProcessMemoryLimit = memory_limit;
+    if (!SetInformationJobObject(job.get(), JobObjectExtendedLimitInformation,
+                                 &limits, sizeof(limits)) ||
+        !AssignProcessToJobObject(job.get(), process.get())) {
+        print_error(L"Configuração do Job Object (limite de memória)");
+        TerminateProcess(process.get(), 1);
+        WaitForSingleObject(process.get(), 5000);
+        return false;
+    }
+
+    JOBOBJECT_EXTENDED_LIMIT_INFORMATION confirmed{};
+    if (!QueryInformationJobObject(job.get(), JobObjectExtendedLimitInformation,
+                                   &confirmed, sizeof(confirmed), nullptr) ||
+        !(confirmed.BasicLimitInformation.LimitFlags & JOB_OBJECT_LIMIT_PROCESS_MEMORY) ||
+        confirmed.ProcessMemoryLimit != memory_limit) {
+        print_error(L"QueryInformationJobObject (limite de memória)");
+        TerminateJobObject(job.get(), 1);
+        WaitForSingleObject(process.get(), 5000);
+        return false;
+    }
+
+    if (ResumeThread(thread.get()) == static_cast<DWORD>(-1)) {
+        print_error(L"ResumeThread (limite de memória)");
+        TerminateJobObject(job.get(), 1);
+        WaitForSingleObject(process.get(), 5000);
+        return false;
+    }
+    if (WaitForSingleObject(process.get(), 5000) != WAIT_OBJECT_0) {
+        std::wcerr << L"Falha: helper não terminou após validar a configuração de memória.\n";
+        TerminateJobObject(job.get(), 1);
+        WaitForSingleObject(process.get(), 5000);
+        return false;
+    }
+    DWORD exit_code = 1;
+    if (!GetExitCodeProcess(process.get(), &exit_code) || exit_code != 0) {
+        std::wcerr << L"Falha: helper de validação da configuração terminou com erro.\n";
+        return false;
+    }
+
+    std::wcout << L"Job Object aceitou e confirmou o limite configurado de memória de processo de 64 MiB; imposição efetiva não comprovada.\n";
     return true;
 }
 
@@ -572,6 +649,7 @@ int wmain(int argc, wchar_t* argv[]) {
     }
 
     if (!run_job_object_descendant_test()) return 85;
+    if (!run_job_object_process_memory_limit_config_test()) return 92;
     if (!run_job_object_active_process_limit_test()) return 89;
 
     // Este teste tenta ler, escrever e excluir arquivos temporários fora da área autorizada.
