@@ -183,16 +183,48 @@ int wmain() {
     bool process_in_job = false;
     auto stop_process_and_cleanup = [&](DWORD exit_code) {
         if (process_in_job) {
-            TerminateJobObject(job.get(), exit_code);
-        } else {
-            TerminateProcess(process.get(), exit_code);
+            if (!TerminateJobObject(job.get(), exit_code)) {
+                print_error(L"TerminateJobObject");
+                // Fallback for the primary process if terminating the whole job fails.
+                if (!TerminateProcess(process.get(), exit_code)) {
+                    print_error(L"TerminateProcess (fallback)");
+                }
+            }
+        } else if (!TerminateProcess(process.get(), exit_code)) {
+            print_error(L"TerminateProcess");
         }
-        WaitForSingleObject(process.get(), INFINITE);
+
+        DWORD wait_result = WaitForSingleObject(process.get(), 5'000);
+        if (wait_result != WAIT_OBJECT_0) {
+            if (wait_result == WAIT_FAILED) {
+                print_error(L"WaitForSingleObject (cleanup)");
+            } else {
+                std::wcerr << L"Processo não encerrou no prazo de limpeza; fechando o Job Object.\\n";
+            }
+
+            // JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE is a final cleanup safeguard.
+            job = Handle{};
+            wait_result = WaitForSingleObject(process.get(), 5'000);
+        }
+
+        const bool process_stopped = wait_result == WAIT_OBJECT_0;
+        if (!process_stopped) {
+            if (wait_result == WAIT_FAILED) {
+                print_error(L"WaitForSingleObject (após fechar Job Object)");
+            } else {
+                std::wcerr << L"Processo ainda ativo após a tentativa de encerramento.\\n";
+            }
+        }
+
         token = Handle{};
         thread = Handle{};
         process = Handle{};
         job = Handle{};
-        cleanup_profile();
+
+        // Do not delete the profile while its process may still be alive.
+        if (process_stopped) {
+            cleanup_profile();
+        }
     };
 
     HANDLE raw_token = nullptr;
