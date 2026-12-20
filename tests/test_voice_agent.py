@@ -29,6 +29,8 @@ class VoiceAgentApprovalCommandTests(unittest.TestCase):
         )
         self.assertNotIn("audio.speak(request.details)", source)
         self.assertNotIn("audio.speak(request.summary)", source)
+        self.assertIn("agent.set_progress_callback(audio.speak)", source)
+        self.assertIn("agent.set_progress_callback(None)", source)
 
     def test_terminal_output_removes_control_and_format_characters(self):
         sample = "ok" + chr(27) + "[31m" + chr(0x200b) + "\npróximo"
