@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import threading
 from typing import Any, Callable
 
 from lz_ai.filesystem import FileAccessError, WorkspaceFiles
@@ -217,10 +218,20 @@ class WorkspaceAgent:
         except (FileAccessError, SandboxUnavailableError, ValueError) as exc:
             return f"Erro ao acessar o workspace: {exc}"
 
-    def run(self, messages: list[dict[str, Any]]) -> str:
-        """Executa um número limitado de ciclos de ferramentas."""
+    def run(
+        self,
+        messages: list[dict[str, Any]],
+        *,
+        cancel_event: threading.Event | None = None,
+        on_response_chunk: Callable[[str], None] | None = None,
+    ) -> str:
+        """Planeja ferramentas sem streaming e transmite somente a resposta final segura."""
         conversation = list(messages)
+        def check_cancelled() -> None:
+            if cancel_event is not None and cancel_event.is_set():
+                raise ModelError("Geração cancelada pelo usuário.")
         for round_index in range(self.max_tool_rounds + 1):
+            check_cancelled()
             response = self.model.complete(conversation, tools=TOOLS)
             message = response.get("message", {})
             if not isinstance(message, dict):
@@ -228,6 +239,31 @@ class WorkspaceAgent:
             tool_calls = message.get("tool_calls") or []
             content = message.get("content")
             if not tool_calls:
+                # Nunca exponha o texto do turno de planejamento: somente uma nova
+                # chamada sem ferramentas pode produzir conteúdo destinado ao usuário.
+                stream_reply = getattr(self.model, "stream_reply", None)
+                if callable(stream_reply):
+                    parts: list[str] = []
+                    stream = iter(stream_reply(conversation))
+                    try:
+                        for fragment in stream:
+                            check_cancelled()
+                            if not isinstance(fragment, str):
+                                raise ModelError("O provedor transmitiu um fragmento inválido.")
+                            if fragment:
+                                parts.append(fragment)
+                                if on_response_chunk is not None:
+                                    on_response_chunk(fragment)
+                    finally:
+                        close = getattr(stream, "close", None)
+                        if callable(close):
+                            close()
+                    check_cancelled()
+                    answer = "".join(parts).strip()
+                    if answer:
+                        return answer
+                    raise ModelError("O provedor não transmitiu uma resposta final.")
+                # Compatibilidade com adaptadores antigos/fakes sem streaming.
                 if isinstance(content, str) and content.strip():
                     return content.strip()
                 raise ModelError("O modelo não retornou texto nem chamadas de ferramenta.")
@@ -244,6 +280,7 @@ class WorkspaceAgent:
                 "tool_calls": tool_calls,
             })
             for call in tool_calls:
+                check_cancelled()
                 if not isinstance(call, dict):
                     raise ModelError("O provedor retornou uma chamada de ferramenta inválida.")
                 call_id = call.get("id")
