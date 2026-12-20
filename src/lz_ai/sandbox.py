@@ -30,14 +30,21 @@ class SandboxPolicy:
         if not resolved.is_dir():
             raise ValueError("O workspace da sandbox precisa ser uma pasta existente.")
         object.__setattr__(self, "workspace", resolved)
-        if not 1 <= self.timeout_seconds <= 300:
-            raise ValueError("timeout_seconds precisa ficar entre 1 e 300.")
-        if not 64 <= self.memory_limit_mb <= 8192:
-            raise ValueError("memory_limit_mb precisa ficar entre 64 e 8192.")
-        if not 1 <= self.process_limit <= 128:
-            raise ValueError("process_limit precisa ficar entre 1 e 128.")
-        if not 1024 <= self.max_output_bytes <= 10_000_000:
-            raise ValueError("max_output_bytes precisa ficar entre 1024 e 10000000.")
+        if not isinstance(self.allow_network, bool):
+            raise ValueError("allow_network precisa ser booleano.")
+        integer_limits = {
+            "timeout_seconds": (self.timeout_seconds, 1, 300),
+            "memory_limit_mb": (self.memory_limit_mb, 64, 8192),
+            "process_limit": (self.process_limit, 1, 128),
+            "max_output_bytes": (self.max_output_bytes, 1024, 10_000_000),
+        }
+        for name, (value, minimum, maximum) in integer_limits.items():
+            if not isinstance(value, int) or isinstance(value, bool):
+                raise ValueError(f"{name} precisa ser um número inteiro.")
+            if not minimum <= value <= maximum:
+                raise ValueError(
+                    f"{name} precisa ficar entre {minimum} e {maximum}."
+                )
 
 
 @dataclass(frozen=True)
@@ -100,7 +107,7 @@ class SandboxRunner:
         if not isinstance(command, (list, tuple)) or not command:
             raise ValueError("O comando precisa ser uma lista de argumentos.")
         if len(command) > 64 or any(
-            not isinstance(part, str) or not part or "\x00" in part or len(part) > 2000
+            not isinstance(part, str) or not part or "\\x00" in part or len(part) > 2000
             for part in command
         ):
             raise ValueError("Argumentos inválidos ou excessivamente longos.")
@@ -110,9 +117,9 @@ class SandboxRunner:
             raise SandboxUnavailableError(
                 "Não foi possível verificar o backend; execução recusada."
             ) from exc
-        if not available:
+        if available is not True:
             raise SandboxUnavailableError(
-                "Execução bloqueada: backend de sandbox real indisponível. "
+                "Execução bloqueada: backend de sandbox real indisponível ou inválido. "
                 "Nenhum comando foi iniciado e não haverá fallback sem isolamento."
             )
         try:
@@ -122,7 +129,7 @@ class SandboxRunner:
             )
         except (EOFError, KeyboardInterrupt):
             approved = False
-        if not approved:
+        if approved is not True:
             return {
                 "approved": False,
                 "return_code": None,
@@ -137,12 +144,36 @@ class SandboxRunner:
             raise SandboxUnavailableError(
                 "Backend inválido: resultado não corresponde ao contrato da sandbox."
             )
+        if (
+            (result.return_code is not None and (
+                not isinstance(result.return_code, int)
+                or isinstance(result.return_code, bool)
+            ))
+            or not isinstance(result.output, str)
+            or not isinstance(result.timed_out, bool)
+            or not isinstance(result.output_truncated, bool)
+            or not isinstance(result.cancelled, bool)
+        ):
+            raise SandboxUnavailableError(
+                "Backend inválido: campos do resultado possuem tipos inesperados."
+            )
+
+        output_bytes = result.output.encode("utf-8", errors="replace")
+        output_truncated = result.output_truncated or (
+            len(output_bytes) > self.policy.max_output_bytes
+        )
+        if output_truncated:
+            output = output_bytes[:self.policy.max_output_bytes].decode(
+                "utf-8", errors="ignore"
+            )
+        else:
+            output = result.output
         return {
             "approved": True,
             "return_code": result.return_code,
             "timed_out": result.timed_out,
-            "output": result.output,
-            "output_truncated": result.output_truncated,
+            "output": output,
+            "output_truncated": output_truncated,
             "cancelled": result.cancelled,
             "isolated": True,
         }
