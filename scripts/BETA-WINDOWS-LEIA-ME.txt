@@ -15,23 +15,25 @@ INSTALACAO
    %LOCALAPPDATA%\Programs\LZ-AI
 
 COMO ABRIR
-- Execute LZ-AI.cmd para abrir a interface grafica.
-- Execute LZ-AI-CLI.cmd para abrir as ferramentas de terminal.
-- Na interface, escolha Configuracoes para informar o endereco do Ollama e o nome exato de um modelo ja instalado.
+- Abra o atalho LZ-AI criado no menu Iniciar para iniciar sem janela de terminal.
+- Execute LZ-AI.cmd para abrir a interface pelo terminal.
+- Execute LZ-AI-CLI.cmd para usar as ferramentas de terminal.
+- Na interface, escolha Configuracoes para informar o endereco local do Ollama e o nome exato de um modelo ja instalado.
 - Escolha Abrir projeto para selecionar a pasta na qual o agente podera trabalhar.
 
 INCLUIDO NESTA BETA
+- Tela de abertura com identidade visual LZ-AI.
 - Interface desktop escura com conversa central.
 - Agente de projeto com historico de conversa e fila serial.
 - Painel lateral que lista arquivos do workspace.
 - Opcao de abrir arquivos e salvar uma copia em outro local.
 - Pedido de autorizacao antes de salvar alteracoes em arquivos.
-- Diagnosticos e ferramentas CLI como alternativa.
+- Ferramentas CLI de diagnostico como alternativa.
 
 LIMITACOES CONHECIDAS
 - Esta Beta ainda nao instala Ollama nem baixa modelos automaticamente.
 - Voz local, Whisper.cpp e Piper ainda exigem configuracao separada e nao estao integrados aos controles desta interface.
-- A lista lateral mostra arquivos do workspace; criacao de imagens e videos binarios ainda nao e suportada pelas ferramentas do agente.
+- O painel lateral lista arquivos existentes no workspace; a criacao de arquivos binarios de imagem e video ainda nao e suportada pelas ferramentas do agente.
 - A execucao de comandos permanece bloqueada sem sandbox validada.
 - O instalador exige Python com Tkinter e internet para preparar o ambiente Python.
 
