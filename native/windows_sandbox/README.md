@@ -53,4 +53,4 @@ Executar a prova:
 ## Próxima validação
 
 Antes de qualquer integração: ampliar os testes em VM Windows 11 descartável para credenciais, rede externa, árvores de processos mais complexas, timeout e recursos; validar o acesso mínimo ao runtime; e integrar o backend somente quando todas as restrições exigidas puderem ser aplicadas. O backend Python deve continuar falhando fechado até lá.
-\n\n- Teste nativo adicional: configura limite de memória de processo de 64 MiB no Job Object, consulta a configuração aplicada e verifica se o processo filho recebe `ERROR_NOT_ENOUGH_MEMORY` ao tentar reservar/confirmar 128 MiB. Isso cobre somente essa alocação controlada, não limites completos de memória ou CPU.\n
+\n\n- Teste nativo adicional: configura um limite de memória de processo de 64 MiB no Job Object e consulta os valores aceitos. A tentativa controlada de alocação de 128 MiB não foi bloqueada no runner; portanto, a imposição efetiva do limite permanece não comprovada.\n
