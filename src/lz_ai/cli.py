@@ -21,7 +21,11 @@ from lz_ai.audio import (
     save_voice_config, voice_config_path,
 )
 from lz_ai.filesystem import WorkspaceFiles
-from lz_ai.model import ModelConfig, ModelError, OpenAICompatibleModel
+from lz_ai.model import (
+    ModelConfig, ModelError, OpenAICompatibleModel,
+    is_local_endpoint, load_model_preferences, model_config_path,
+    save_model_preferences,
+)
 from lz_ai.platforms import detect_host, detect_wsl
 from lz_ai.sandbox import SandboxRunner
 from lz_ai.voice import (
@@ -57,6 +61,14 @@ def build_parser() -> argparse.ArgumentParser:
         "--agent",
         action="store_true",
         help="Inicia o agente de projeto com leitura e edições mediante confirmação.",
+    )
+    parser.add_argument(
+        "--model-setup", action="store_true",
+        help="Configura um modelo local Ollama sem salvar chave de API.",
+    )
+    parser.add_argument(
+        "--model-doctor", action="store_true",
+        help="Verifica o servidor local e lista modelos instalados sem enviar prompts.",
     )
     parser.add_argument(
         "--voice",
@@ -133,6 +145,61 @@ def run_diagnostics() -> int:
         print("Aviso: o LZ-AI foi planejado para rodar no Windows 11.")
         print("O diagnóstico não instala nem modifica componentes.")
     return 0
+
+
+def run_model_setup() -> int:
+    """Configura endpoint local e nome do modelo sem credenciais."""
+    print("Configuração de modelo local (Ollama)")
+    print("Este assistente salva somente o endereço local e o nome do modelo.")
+    print(f"Arquivo: {model_config_path()}")
+    print("Instale o Ollama pelo site oficial e baixe um modelo antes de conversar.")
+    try:
+        existing = load_model_preferences()
+        current_url = existing.get("base_url", "http://localhost:11434/v1")
+        current_model = existing.get("model", "qwen2.5-coder:7b")
+        base_url = input(f"Endereço local [{current_url}]: ").strip() or current_url
+        model_name = input(f"Nome do modelo [{current_model}]: ").strip() or current_model
+        if not is_local_endpoint(base_url):
+            print("Por segurança, esta configuração aceita somente localhost/127.0.0.1 por HTTP.")
+            return 1
+        destination = save_model_preferences(base_url, model_name)
+    except (EOFError, KeyboardInterrupt):
+        print("\\nConfiguração cancelada.")
+        return 1
+    except ModelError as exc:
+        print(f"Erro na configuração: {exc}")
+        return 1
+    print(f"Preferências salvas em: {destination}")
+    print("Próximo passo: lz-ai --model-doctor")
+    return 0
+
+
+def run_model_diagnostics() -> int:
+    """Verifica o endpoint loopback e os nomes de modelos sem enviar mensagens."""
+    print("Diagnóstico do modelo local")
+    try:
+        config = ModelConfig.from_env()
+        if not is_local_endpoint(config.base_url):
+            print("O diagnóstico só consulta endpoints locais em localhost.")
+            return 1
+        names = OpenAICompatibleModel(config).list_models()
+    except ModelError as exc:
+        print(f"[ERRO] {exc}")
+        return 1
+
+    print(f"[OK] Servidor local respondeu em {config.base_url}.")
+    if not names:
+        print("[FALTA] Nenhum modelo instalado foi listado.")
+    else:
+        print("Modelos instalados:")
+        for name in names:
+            print(f"- {name}")
+    if config.model in names:
+        print(f"[OK] Modelo selecionado: {config.model}")
+        return 0
+    print(f"[FALTA] Modelo selecionado não encontrado: {config.model}")
+    print(f"Para Ollama, execute: ollama pull {config.model}")
+    return 1
 
 
 def run_voice_setup() -> int:
@@ -602,6 +669,16 @@ def run_chat(
 
 def main() -> int:
     args = build_parser().parse_args()
+    if args.model_setup:
+        if args.model_doctor or args.voice_setup or args.voice_doctor or args.chat or args.agent or args.voice or args.doctor:
+            print("Use --model-setup separadamente dos modos de conversa e diagnóstico.")
+            return 2
+        return run_model_setup()
+    if args.model_doctor:
+        if args.model_setup or args.voice_setup or args.voice_doctor or args.chat or args.agent or args.voice or args.doctor:
+            print("Use --model-doctor separadamente dos modos de conversa e diagnóstico.")
+            return 2
+        return run_model_diagnostics()
     if args.voice_setup:
         if args.chat or args.agent or args.voice or args.doctor or args.voice_doctor:
             print("Use --voice-setup separadamente dos modos de conversa e diagnóstico.")
