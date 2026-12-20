@@ -44,6 +44,54 @@ class WorkspaceAgentTests(unittest.TestCase):
             self.assertEqual(answer, "O projeto tem um README.")
             self.assertEqual(model.calls, 3)
 
+    def test_tool_progress_uses_fixed_phrases_without_arguments(self):
+        with TemporaryDirectory() as folder:
+            model = FakeModel([
+                {"message": {"content": None, "tool_calls": [{
+                    "id": "call-progress",
+                    "function": {
+                        "name": "list_project_files",
+                        "arguments": json.dumps({
+                            "path": "PRIVATE_CUSTOMER_FOLDER",
+                            "recursive": False,
+                        }),
+                    },
+                }]}},
+                {"message": {"content": "Estrutura analisada."}},
+            ])
+            spoken = []
+            agent = ReadOnlyAgent(model, WorkspaceFiles(Workspace(folder)))
+            agent.set_progress_callback(spoken.append)
+
+            answer = agent.run([{"role": "user", "content": "Analise"}])
+
+            self.assertEqual(answer, "Estrutura analisada.")
+            self.assertEqual(
+                spoken, ["Estou verificando a estrutura do projeto."]
+            )
+            self.assertNotIn("PRIVATE_CUSTOMER_FOLDER", " ".join(spoken))
+
+    def test_progress_callback_failure_does_not_break_agent(self):
+        with TemporaryDirectory() as folder:
+            model = FakeModel([
+                {"message": {"content": None, "tool_calls": [{
+                    "id": "call-progress-error",
+                    "function": {
+                        "name": "list_project_files",
+                        "arguments": "{}",
+                    },
+                }]}},
+                {"message": {"content": "Continuei normalmente."}},
+            ])
+            def broken_callback(_message):
+                raise RuntimeError("audio unavailable")
+            agent = ReadOnlyAgent(model, WorkspaceFiles(Workspace(folder)))
+            agent.set_progress_callback(broken_callback)
+            self.assertEqual(
+                agent.run([{"role": "user", "content": "Analise"}]),
+                "Continuei normalmente.",
+            )
+
     def test_unknown_tool_is_not_executed(self):
         with TemporaryDirectory() as folder:
             model = FakeModel([
