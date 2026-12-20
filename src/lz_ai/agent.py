@@ -5,9 +5,9 @@ from __future__ import annotations
 import json
 from typing import Any, Callable
 
-from lz_ai.commands import CommandAccessError, CommandRunner
 from lz_ai.filesystem import FileAccessError, WorkspaceFiles
 from lz_ai.model import ModelError, OpenAICompatibleModel
+from lz_ai.sandbox import SandboxRunner, SandboxUnavailableError
 
 
 TOOLS: list[dict[str, Any]] = [
@@ -96,7 +96,7 @@ class WorkspaceAgent:
         files: WorkspaceFiles,
         *,
         confirm_edit: Callable[[str, str], bool] | None = None,
-        command_runner: CommandRunner | None = None,
+        command_runner: SandboxRunner | None = None,
         max_tool_rounds: int = 5,
     ) -> None:
         if max_tool_rounds < 1:
@@ -180,7 +180,7 @@ class WorkspaceAgent:
                 )
                 return f"Arquivo atualizado após confirmação: {path}."
             return f"Erro: ferramenta não permitida: {name}"
-        except (FileAccessError, CommandAccessError, ValueError) as exc:
+        except (FileAccessError, SandboxUnavailableError, ValueError) as exc:
             return f"Erro ao acessar o workspace: {exc}"
 
     def run(self, messages: list[dict[str, Any]]) -> str:

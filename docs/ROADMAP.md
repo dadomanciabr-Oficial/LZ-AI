@@ -29,7 +29,7 @@
 - [x] Execução inicial de testes Python e compilação com limites de tempo e saída.
 - [ ] Criar checkpoints Git e permitir operações de escrita com confirmação.
 - [ ] Implementar ciclo de correção com limite de tentativas e revisão do diff antes de aplicar.
-- [ ] Implementar sandbox real para processos executados no Windows 11 antes de ampliar a execução.
+- [x] Definir contrato Python de política/backend/resultado e falha fechada, sem fallback para subprocess comum.\n- [ ] Implementar backend real AppContainer + Job Objects e validar runtime/workspace antes de liberar execução.
 
 ## Fase 3 — Visão e interface
 - [ ] Captura de tela sob solicitação.
@@ -57,7 +57,7 @@
 - [x] Timeout de 120 segundos por padrão e limite de 10 comandos por sessão.
 - [x] Remoção de variáveis de ambiente comuns de segredos antes de iniciar o processo filho.
 - [x] Limitar a memória da captura de saída e continuar drenando o pipe para evitar bloqueio do processo.
-- [ ] Implementar e testar isolamento real de processos no Windows 11; sem confundir diretório de trabalho com isolamento.
+- [x] Criar interface Python de sandbox com política explícita, backend substituível e recusa por padrão quando indisponível.\n- [ ] Implementar e testar isolamento real de processos no Windows 11; sem confundir diretório de trabalho com isolamento.
 - [ ] Projetar integração WSL2 separada, sem tratar o WSL como sandbox automaticamente.
 - [ ] Expandir comandos de build para outras linguagens após testes de segurança e compatibilidade.
 
