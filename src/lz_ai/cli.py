@@ -5,10 +5,10 @@ from __future__ import annotations
 import argparse
 import os
 import queue
+import shutil
 import threading
 import uuid
 from pathlib import Path
-import shutil
 import unicodedata
 from typing import Any
 
@@ -308,7 +308,7 @@ def run_interactive_agent_session(
 ) -> int:
     """Aceita mensagens durante o trabalho, preservando execução serial e aprovações."""
     session = AgentSession(agent, initial_messages, max_pending=max_pending)
-    incoming: queue.Queue[str | None] = queue.Queue()
+    incoming: queue.Queue[str | None] = queue.Queue(maxsize=8)
     pending_approvals: dict[str, Any] = {}
     reader = threading.Thread(
         target=_read_terminal_lines, args=(incoming,),
