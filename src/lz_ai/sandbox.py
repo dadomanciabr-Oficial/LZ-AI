@@ -7,7 +7,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Protocol, Sequence
+from typing import Callable, Protocol, Sequence
 
 
 class SandboxUnavailableError(RuntimeError):
@@ -88,11 +88,13 @@ class SandboxRunner:
         *,
         backend: SandboxBackend | None = None,
         policy: SandboxPolicy | None = None,
+        confirm_command: Callable[[list[str], Path], bool] | None = None,
     ) -> None:
         self.policy = policy or SandboxPolicy(workspace=Path(workspace))
         if Path(workspace).expanduser().resolve() != self.policy.workspace:
             raise ValueError("A política da sandbox precisa corresponder ao workspace.")
         self.backend = backend or UnavailableSandboxBackend()
+        self.confirm_command = confirm_command
 
     def run(self, command: Sequence[str]) -> dict[str, object]:
         if not isinstance(command, (list, tuple)) or not command:
@@ -102,11 +104,34 @@ class SandboxRunner:
             for part in command
         ):
             raise ValueError("Argumentos inválidos ou excessivamente longos.")
-        if not self.backend.available:
+        try:
+            available = self.backend.available
+        except Exception as exc:
+            raise SandboxUnavailableError(
+                "Não foi possível verificar o backend; execução recusada."
+            ) from exc
+        if not available:
             raise SandboxUnavailableError(
                 "Execução bloqueada: backend de sandbox real indisponível. "
                 "Nenhum comando foi iniciado e não haverá fallback sem isolamento."
             )
+        try:
+            approved = (
+                self.confirm_command(list(command), self.policy.workspace)
+                if self.confirm_command else False
+            )
+        except (EOFError, KeyboardInterrupt):
+            approved = False
+        if not approved:
+            return {
+                "approved": False,
+                "return_code": None,
+                "timed_out": False,
+                "output": "Execução cancelada ou sem confirmação local.",
+                "output_truncated": False,
+                "cancelled": True,
+                "isolated": False,
+            }
         result = self.backend.run(tuple(command), self.policy)
         if not isinstance(result, SandboxResult):
             raise SandboxUnavailableError(
