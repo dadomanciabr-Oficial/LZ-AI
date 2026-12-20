@@ -1,4 +1,4 @@
-"""Testes das ferramentas de leitura do workspace."""
+"""Testes das ferramentas de leitura e escrita do workspace."""
 
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -67,6 +67,108 @@ class WorkspaceFilesTests(unittest.TestCase):
                 files.read_text("id_rsa")
             with self.assertRaises(FileAccessError):
                 files.read_text(".env")
+
+    def test_preview_does_not_modify_existing_file(self) -> None:
+        with TemporaryDirectory() as folder:
+            target = Path(folder, "note.txt")
+            target.write_text("versão antiga\n", encoding="utf-8")
+            files = WorkspaceFiles(Workspace(folder))
+            old, diff = files.preview_text_write("note.txt", "versão nova\n")
+            self.assertEqual(old, "versão antiga\n")
+            self.assertIn("-versão antiga", diff)
+            self.assertEqual(target.read_text(encoding="utf-8"), "versão antiga\n")
+
+    def test_writes_only_after_expected_content_matches(self) -> None:
+        with TemporaryDirectory() as folder:
+            target = Path(folder, "note.txt")
+            target.write_text("antes", encoding="utf-8")
+            files = WorkspaceFiles(Workspace(folder))
+            old, _ = files.preview_text_write("note.txt", "depois")
+            files.write_text("note.txt", "depois", expected_current=old)
+            self.assertEqual(target.read_text(encoding="utf-8"), "depois")
+
+    def test_refuses_to_overwrite_if_file_changed_after_preview(self) -> None:
+        with TemporaryDirectory() as folder:
+            target = Path(folder, "note.txt")
+            target.write_text("antes", encoding="utf-8")
+            files = WorkspaceFiles(Workspace(folder))
+            old, _ = files.preview_text_write("note.txt", "alteração da IA")
+            target.write_text("mudou por fora", encoding="utf-8")
+            with self.assertRaises(FileAccessError):
+                files.write_text("note.txt", "alteração da IA", expected_current=old)
+            self.assertEqual(target.read_text(encoding="utf-8"), "mudou por fora")
+
+    def test_can_create_file_in_existing_directory(self) -> None:
+        with TemporaryDirectory() as folder:
+            files = WorkspaceFiles(Workspace(folder))
+            old, diff = files.preview_text_write("new.txt", "novo arquivo\n")
+            self.assertIsNone(old)
+            self.assertIn("novo arquivo", diff)
+            files.write_text("new.txt", "novo arquivo\n", expected_current=old)
+            self.assertEqual(Path(folder, "new.txt").read_text(encoding="utf-8"), "novo arquivo\n")
+
+    def test_rejects_hidden_and_credential_file_edits(self) -> None:
+        with TemporaryDirectory() as folder:
+            files = WorkspaceFiles(Workspace(folder))
+            with self.assertRaises(FileAccessError):
+                files.preview_text_write(".env", "API_KEY=exposed")
+            with self.assertRaises(FileAccessError):
+                files.preview_text_write("id_rsa", "private key")
+
+    def test_rejects_listing_hidden_directory_directly(self) -> None:
+        with TemporaryDirectory() as folder:
+            hidden = Path(folder, ".git")
+            hidden.mkdir()
+            Path(hidden, "config").write_text("secret-ish", encoding="utf-8")
+            files = WorkspaceFiles(Workspace(folder))
+            with self.assertRaises(FileAccessError):
+                files.list_files(".git")
+
+    def test_blocks_secret_directories_and_env_suffixes(self) -> None:
+        with TemporaryDirectory() as folder:
+            secrets = Path(folder, "credentials")
+            secrets.mkdir()
+            Path(secrets, "token.txt").write_text("token", encoding="utf-8")
+            Path(folder, "production.env").write_text("PASSWORD=x", encoding="utf-8")
+            files = WorkspaceFiles(Workspace(folder))
+            self.assertEqual(files.list_files(), [])
+            with self.assertRaises(FileAccessError):
+                files.read_text("credentials/token.txt")
+            with self.assertRaises(FileAccessError):
+                files.read_text("production.env")
+
+    def test_reads_large_text_in_sequential_byte_chunks(self) -> None:
+        with TemporaryDirectory() as folder:
+            Path(folder, "large.txt").write_text(
+                "linha 1\nlinha 2\nlinha 3\nlinha 4\n",
+                encoding="utf-8",
+            )
+            files = WorkspaceFiles(Workspace(folder))
+            first, next_offset, has_more = files.read_text_chunk(
+                "large.txt", offset_bytes=0, max_lines=2
+            )
+            self.assertEqual(first, "linha 1\nlinha 2\n")
+            self.assertEqual(next_offset, len(first.encode("utf-8")))
+            self.assertTrue(has_more)
+            second, next_offset, has_more = files.read_text_chunk(
+                "large.txt", offset_bytes=next_offset, max_lines=2
+            )
+            self.assertEqual(second, "linha 3\nlinha 4\n")
+            self.assertFalse(has_more)
+
+    def test_rejects_offset_in_the_middle_of_a_line(self) -> None:
+        with TemporaryDirectory() as folder:
+            Path(folder, "lines.txt").write_text("linha um\nlinha dois\n", encoding="utf-8")
+            files = WorkspaceFiles(Workspace(folder))
+            with self.assertRaises(FileAccessError):
+                files.read_text_chunk("lines.txt", offset_bytes=2)
+
+    def test_rejects_single_line_larger_than_chunk_limit(self) -> None:
+        with TemporaryDirectory() as folder:
+            Path(folder, "huge-line.txt").write_text("x" * 20, encoding="utf-8")
+            files = WorkspaceFiles(Workspace(folder))
+            with self.assertRaises(FileAccessError):
+                files.read_text_chunk("huge-line.txt", max_bytes=10)
 
 
 if __name__ == "__main__":

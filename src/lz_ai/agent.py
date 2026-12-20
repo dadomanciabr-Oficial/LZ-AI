@@ -1,9 +1,9 @@
-"""Ciclo inicial de ferramentas da LZ AI, restrito à leitura do workspace."""
+"""Ciclo de ferramentas da LZ AI com confirmação explícita para edições."""
 
 from __future__ import annotations
 
 import json
-from typing import Any
+from typing import Any, Callable
 
 from lz_ai.filesystem import FileAccessError, WorkspaceFiles
 from lz_ai.model import ModelError, OpenAICompatibleModel
@@ -29,13 +29,37 @@ TOOLS: list[dict[str, Any]] = [
         "type": "function",
         "function": {
             "name": "read_project_file",
-            "description": "Lê um arquivo de texto UTF-8 do workspace autorizado.",
+            "description": (
+                "Lê um trecho de um arquivo UTF-8 do workspace. Para continuar em arquivos "
+                "grandes, faça outra chamada usando o next_offset retornado."
+            ),
             "parameters": {
                 "type": "object",
                 "properties": {
                     "path": {"type": "string", "description": "Caminho relativo do arquivo."},
+                    "offset_bytes": {"type": "integer", "description": "Offset de bytes retornado pela chamada anterior; padrão 0."},
+                    "max_lines": {"type": "integer", "description": "Quantidade de linhas, de 1 a 500."},
                 },
                 "required": ["path"],
+                "additionalProperties": False,
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "edit_project_file",
+            "description": (
+                "Propõe uma edição de arquivo no workspace. A LZ AI deve apresentar "
+                "o diff e aguardar a confirmação explícita do usuário antes de salvar."
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "path": {"type": "string", "description": "Caminho relativo do arquivo."},
+                    "content": {"type": "string", "description": "Conteúdo completo novo do arquivo."},
+                },
+                "required": ["path", "content"],
                 "additionalProperties": False,
             },
         },
@@ -43,20 +67,22 @@ TOOLS: list[dict[str, Any]] = [
 ]
 
 
-class ReadOnlyAgent:
-    """Agente com duas ferramentas explícitas: listar e ler arquivos."""
+class WorkspaceAgent:
+    """Agente de projeto: leitura e edição somente após aprovação local."""
 
     def __init__(
         self,
         model: OpenAICompatibleModel,
         files: WorkspaceFiles,
         *,
+        confirm_edit: Callable[[str, str], bool] | None = None,
         max_tool_rounds: int = 5,
     ) -> None:
         if max_tool_rounds < 1:
             raise ValueError("max_tool_rounds precisa ser maior que zero.")
         self.model = model
         self.files = files
+        self.confirm_edit = confirm_edit
         self.max_tool_rounds = max_tool_rounds
 
     def _run_tool(self, name: str, arguments: dict[str, Any]) -> str:
@@ -73,17 +99,61 @@ class ReadOnlyAgent:
                     [{"path": item.path, "size_bytes": item.size_bytes} for item in entries],
                     ensure_ascii=False,
                 )
+
             if name == "read_project_file":
                 path = arguments.get("path")
                 if not isinstance(path, str) or not path:
                     return "Erro: informe um caminho de arquivo válido."
-                return self.files.read_text(path, max_bytes=200_000)
+                offset_bytes = arguments.get("offset_bytes", 0)
+                max_lines = arguments.get("max_lines", 250)
+                if (
+                    not isinstance(offset_bytes, int) or isinstance(offset_bytes, bool)
+                    or not isinstance(max_lines, int) or isinstance(max_lines, bool)
+                ):
+                    return "Erro: offset_bytes e max_lines precisam ser números inteiros."
+                text, next_offset, has_more = self.files.read_text_chunk(
+                    path, offset_bytes=offset_bytes, max_lines=max_lines
+                )
+                return json.dumps(
+                    {
+                        "offset_bytes": offset_bytes,
+                        "next_offset": next_offset,
+                        "has_more": has_more,
+                        "content": text,
+                    },
+                    ensure_ascii=False,
+                )
+
+            if name == "edit_project_file":
+                path = arguments.get("path")
+                new_content = arguments.get("content")
+                if not isinstance(path, str) or not path:
+                    return "Erro: informe um caminho de arquivo válido."
+                if not isinstance(new_content, str):
+                    return "Erro: o conteúdo novo precisa ser texto."
+                if self.confirm_edit is None:
+                    return "Edição bloqueada: não existe confirmação local configurada."
+                old_content, diff = self.files.preview_text_write(path, new_content)
+                if not diff:
+                    return f"Nenhuma alteração necessária em {path}."
+                if len(diff) > 30_000:
+                    return "Edição não aplicada: o diff excede 30.000 caracteres; divida a alteração."
+                try:
+                    approved = self.confirm_edit(path, diff)
+                except (EOFError, KeyboardInterrupt):
+                    approved = False
+                if not approved:
+                    return f"Edição cancelada pelo usuário: {path} não foi alterado."
+                self.files.write_text(
+                    path, new_content, expected_current=old_content
+                )
+                return f"Arquivo atualizado após confirmação: {path}."
             return f"Erro: ferramenta não permitida: {name}"
         except (FileAccessError, ValueError) as exc:
             return f"Erro ao acessar o workspace: {exc}"
 
     def run(self, messages: list[dict[str, Any]]) -> str:
-        """Executa até max_tool_rounds ciclos; nunca altera arquivos ou roda comandos."""
+        """Executa um número limitado de ciclos de ferramentas."""
         conversation = list(messages)
         for round_index in range(self.max_tool_rounds + 1):
             response = self.model.complete(conversation, tools=TOOLS)
@@ -130,3 +200,7 @@ class ReadOnlyAgent:
                     "content": result[:200_000],
                 })
         raise ModelError("O modelo encerrou sem fornecer uma resposta final.")
+
+
+# Compatibilidade para código que usava o nome anterior do agente somente de leitura.
+ReadOnlyAgent = WorkspaceAgent

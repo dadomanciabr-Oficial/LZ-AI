@@ -1,4 +1,4 @@
-"""Testes do agente de leitura restrito ao workspace."""
+"""Testes do agente com leitura e edição aprovada pelo usuário."""
 
 import json
 from pathlib import Path
@@ -21,7 +21,7 @@ class FakeModel:
         return next(self.responses)
 
 
-class ReadOnlyAgentTests(unittest.TestCase):
+class WorkspaceAgentTests(unittest.TestCase):
     def test_lists_then_reads_project_file(self):
         with TemporaryDirectory() as folder:
             Path(folder, "README.md").write_text("# Projeto", encoding="utf-8")
@@ -71,6 +71,61 @@ class ReadOnlyAgentTests(unittest.TestCase):
             with self.assertRaises(ModelError):
                 agent.run([{"role": "user", "content": "Liste os arquivos"}])
             self.assertEqual(model.calls, 2)
+
+    def test_edit_is_applied_only_after_approval(self):
+        with TemporaryDirectory() as folder:
+            target = Path(folder, "app.py")
+            target.write_text("print('old')\n", encoding="utf-8")
+            model = FakeModel([
+                {"message": {"content": None, "tool_calls": [{
+                    "id": "edit-1",
+                    "function": {
+                        "name": "edit_project_file",
+                        "arguments": json.dumps({
+                            "path": "app.py",
+                            "content": "print('new')\n",
+                        }),
+                    },
+                }]}},
+                {"message": {"content": "Alteração aplicada."}},
+            ])
+            previews = []
+            agent = ReadOnlyAgent(
+                model,
+                WorkspaceFiles(Workspace(folder)),
+                confirm_edit=lambda path, diff: previews.append((path, diff)) or True,
+            )
+            answer = agent.run([{"role": "user", "content": "Atualize o app"}])
+            self.assertEqual(answer, "Alteração aplicada.")
+            self.assertEqual(target.read_text(encoding="utf-8"), "print('new')\n")
+            self.assertEqual(previews[0][0], "app.py")
+            self.assertIn("-print('old')", previews[0][1])
+
+    def test_edit_is_cancelled_when_user_denies(self):
+        with TemporaryDirectory() as folder:
+            target = Path(folder, "app.py")
+            target.write_text("print('old')\n", encoding="utf-8")
+            model = FakeModel([
+                {"message": {"content": None, "tool_calls": [{
+                    "id": "edit-2",
+                    "function": {
+                        "name": "edit_project_file",
+                        "arguments": json.dumps({
+                            "path": "app.py",
+                            "content": "print('new')\n",
+                        }),
+                    },
+                }]}},
+                {"message": {"content": "A edição foi cancelada."}},
+            ])
+            agent = ReadOnlyAgent(
+                model,
+                WorkspaceFiles(Workspace(folder)),
+                confirm_edit=lambda path, diff: False,
+            )
+            answer = agent.run([{"role": "user", "content": "Atualize o app"}])
+            self.assertEqual(answer, "A edição foi cancelada.")
+            self.assertEqual(target.read_text(encoding="utf-8"), "print('old')\n")
 
 
 if __name__ == "__main__":

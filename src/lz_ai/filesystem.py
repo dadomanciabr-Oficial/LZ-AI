@@ -1,8 +1,10 @@
-"""Ferramentas locais de leitura, limitadas ao workspace autorizado."""
+"""Ferramentas locais de arquivos, limitadas ao workspace autorizado."""
 
 from __future__ import annotations
 
+import difflib
 import os
+import tempfile
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -10,7 +12,7 @@ from lz_ai.workspace import Workspace, WorkspaceError
 
 
 class FileAccessError(ValueError):
-    """Erro ao listar ou ler um arquivo do workspace."""
+    """Erro ao listar, ler ou escrever um arquivo do workspace."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -29,18 +31,61 @@ def _is_credential_path(relative: Path) -> bool:
         ".netrc", "credentials", "credentials.json", "secrets", "secrets.json",
         "id_rsa", "id_ed25519", "id_ecdsa", "id_dsa",
     }
+    protected_directories = {"credentials", "secrets", "private", "keys"}
     return (
-        filename in protected_names
+        any(part in protected_directories for part in parts[:-1])
+        or filename in protected_names
         or filename.startswith(("id_rsa.", "id_ed25519.", "id_ecdsa.", "id_dsa."))
-        or filename.endswith((".pem", ".key", ".p12", ".pfx", ".p8", ".jks"))
+        or filename.endswith((".env", ".pem", ".key", ".p12", ".pfx", ".p8", ".jks"))
     )
 
 
+def _encode_content(content: str, max_bytes: int) -> bytes:
+    if max_bytes < 1:
+        raise ValueError("max_bytes precisa ser maior que zero.")
+    if not isinstance(content, str) or "\x00" in content:
+        raise FileAccessError("O novo conteúdo precisa ser texto UTF-8 válido.")
+    try:
+        encoded = content.encode("utf-8")
+    except UnicodeEncodeError as exc:
+        raise FileAccessError("O novo conteúdo não é texto UTF-8 válido.") from exc
+    if len(encoded) > max_bytes:
+        raise FileAccessError(f"O novo conteúdo excede {max_bytes} bytes.")
+    return encoded
+
+
 class WorkspaceFiles:
-    """Oferece listagem e leitura somente dentro de um workspace."""
+    """Oferece operações de arquivos somente dentro de um workspace."""
 
     def __init__(self, workspace: Workspace) -> None:
         self.workspace = workspace
+
+    def _safe_path(self, value: str | Path) -> Path:
+        """Resolve um caminho e rejeita componentes simbólicos e escapes."""
+        candidate = Path(value).expanduser()
+        if not candidate.is_absolute():
+            candidate = self.workspace.root / candidate
+        candidate = Path(os.path.abspath(candidate))
+        try:
+            relative = candidate.relative_to(self.workspace.root)
+        except ValueError as exc:
+            raise FileAccessError(f"Caminho fora do workspace: {value}") from exc
+
+        current = self.workspace.root
+        for part in relative.parts:
+            current = current / part
+            if current.is_symlink():
+                raise FileAccessError("Caminhos que passam por links simbólicos são bloqueados.")
+        try:
+            return self.workspace.resolve(candidate)
+        except WorkspaceError as exc:
+            raise FileAccessError(str(exc)) from exc
+
+    def _check_visible_path(self, path: Path) -> Path:
+        relative = path.relative_to(self.workspace.root)
+        if any(part.startswith(".") for part in relative.parts) or _is_credential_path(relative):
+            raise FileAccessError("Arquivos ocultos ou de credenciais são bloqueados.")
+        return relative
 
     def list_files(
         self,
@@ -52,10 +97,8 @@ class WorkspaceFiles:
     ) -> list[FileEntry]:
         if max_entries < 1:
             raise ValueError("max_entries precisa ser maior que zero.")
-        try:
-            start = self.workspace.resolve(relative_path)
-        except WorkspaceError as exc:
-            raise FileAccessError(str(exc)) from exc
+        start = self._safe_path(relative_path)
+        self._check_visible_path(start)
         if not start.is_dir():
             raise FileAccessError(f"Não é uma pasta: {relative_path}")
 
@@ -74,11 +117,9 @@ class WorkspaceFiles:
                 if candidate.is_symlink() or not candidate.is_file():
                     continue
                 try:
-                    safe_path = self.workspace.resolve(candidate)
-                except WorkspaceError:
-                    continue
-                relative = safe_path.relative_to(self.workspace.root)
-                if _is_credential_path(relative):
+                    safe_path = self._safe_path(candidate)
+                    relative = self._check_visible_path(safe_path)
+                except FileAccessError:
                     continue
                 entries.append(FileEntry(
                     path=relative.as_posix(),
@@ -98,14 +139,9 @@ class WorkspaceFiles:
     ) -> str:
         if max_bytes < 1:
             raise ValueError("max_bytes precisa ser maior que zero.")
-        try:
-            path = self.workspace.resolve(relative_path)
-        except WorkspaceError as exc:
-            raise FileAccessError(str(exc)) from exc
-        relative = path.relative_to(self.workspace.root)
-        if any(part.startswith(".") for part in relative.parts) or _is_credential_path(relative):
-            raise FileAccessError("A leitura de arquivos ocultos ou de credenciais é bloqueada.")
-        if path.is_symlink() or not path.is_file():
+        path = self._safe_path(relative_path)
+        self._check_visible_path(path)
+        if not path.is_file():
             raise FileAccessError(f"Não é um arquivo regular: {relative_path}")
         try:
             with path.open("rb") as stream:
@@ -122,3 +158,153 @@ class WorkspaceFiles:
             raise FileAccessError(
                 f"O arquivo não é texto UTF-8: {relative_path}"
             ) from exc
+
+    def read_text_chunk(
+        self,
+        relative_path: str | Path,
+        *,
+        offset_bytes: int = 0,
+        max_lines: int = 250,
+        max_bytes: int = 200_000,
+    ) -> tuple[str, int, bool]:
+        """Lê um trecho limitado por linhas e retorna o offset para continuar."""
+        if (
+            not isinstance(offset_bytes, int) or isinstance(offset_bytes, bool)
+            or offset_bytes < 0
+        ):
+            raise ValueError("offset_bytes precisa ser um inteiro não negativo.")
+        if (
+            not isinstance(max_lines, int) or isinstance(max_lines, bool)
+            or not 1 <= max_lines <= 500
+        ):
+            raise ValueError("max_lines precisa ficar entre 1 e 500.")
+        if max_bytes < 1:
+            raise ValueError("max_bytes precisa ser maior que zero.")
+
+        path = self._safe_path(relative_path)
+        self._check_visible_path(path)
+        if not path.is_file():
+            raise FileAccessError(f"Não é um arquivo regular: {relative_path}")
+
+        lines: list[bytes] = []
+        total_bytes = 0
+        try:
+            with path.open("rb") as stream:
+                file_size = os.fstat(stream.fileno()).st_size
+                if offset_bytes > file_size:
+                    raise FileAccessError("O offset solicitado ultrapassa o tamanho do arquivo.")
+                if 0 < offset_bytes < file_size:
+                    stream.seek(offset_bytes - 1)
+                    if stream.read(1) != b"\n":
+                        raise FileAccessError(
+                            "O offset precisa apontar para o início de uma linha."
+                        )
+                stream.seek(offset_bytes)
+
+                while len(lines) < max_lines:
+                    position = stream.tell()
+                    line = stream.readline(max_bytes + 1)
+                    if not line:
+                        break
+                    if len(line) > max_bytes or total_bytes + len(line) > max_bytes:
+                        stream.seek(position)
+                        if not lines:
+                            raise FileAccessError(
+                                f"Uma linha excede o limite de {max_bytes} bytes."
+                            )
+                        break
+                    lines.append(line)
+                    total_bytes += len(line)
+                next_offset = stream.tell()
+                has_more = next_offset < file_size
+        except OSError as exc:
+            raise FileAccessError(f"Não foi possível ler {relative_path}: {exc}") from exc
+
+        raw_content = b"".join(lines)
+        encoding = "utf-8-sig" if offset_bytes == 0 else "utf-8"
+        try:
+            content = raw_content.decode(encoding)
+        except UnicodeDecodeError as exc:
+            raise FileAccessError(
+                f"O trecho do arquivo não é texto UTF-8: {relative_path}"
+            ) from exc
+        return content, next_offset, has_more
+
+    def preview_text_write(
+        self,
+        relative_path: str | Path,
+        new_content: str,
+        *,
+        max_bytes: int = 200_000,
+    ) -> tuple[str | None, str]:
+        """Gera diff de uma edição sem alterar o arquivo."""
+        _encode_content(new_content, max_bytes)
+        path = self._safe_path(relative_path)
+        relative = self._check_visible_path(path)
+        if not path.parent.is_dir():
+            raise FileAccessError("A pasta de destino precisa existir.")
+        if path.exists():
+            if not path.is_file():
+                raise FileAccessError("O destino não é um arquivo regular.")
+            old_content: str | None = self.read_text(relative, max_bytes=max_bytes)
+        else:
+            old_content = None
+
+        old_lines = (old_content or "").splitlines(keepends=True)
+        new_lines = new_content.splitlines(keepends=True)
+        diff = "".join(difflib.unified_diff(
+            old_lines,
+            new_lines,
+            fromfile=f"a/{relative.as_posix()}" if old_content is not None else "/dev/null",
+            tofile=f"b/{relative.as_posix()}",
+        ))
+        return old_content, diff
+
+    def write_text(
+        self,
+        relative_path: str | Path,
+        new_content: str,
+        *,
+        expected_current: str | None,
+        max_bytes: int = 200_000,
+    ) -> None:
+        """Grava texto atomicamente somente se o conteúdo não mudou desde a prévia."""
+        encoded = _encode_content(new_content, max_bytes)
+        path = self._safe_path(relative_path)
+        self._check_visible_path(path)
+        if not path.parent.is_dir():
+            raise FileAccessError("A pasta de destino precisa existir.")
+
+        current_content: str | None
+        if path.exists():
+            if not path.is_file():
+                raise FileAccessError("O destino não é um arquivo regular.")
+            current_content = self.read_text(relative_path, max_bytes=max_bytes)
+        else:
+            current_content = None
+        if current_content != expected_current:
+            raise FileAccessError(
+                "O arquivo mudou desde a prévia. Gere um novo diff antes de tentar novamente."
+            )
+
+        temporary_path: str | None = None
+        try:
+            descriptor, temporary_path = tempfile.mkstemp(
+                prefix=".lz-ai-", suffix=".tmp", dir=path.parent
+            )
+            with os.fdopen(descriptor, "wb") as stream:
+                stream.write(encoded)
+                stream.flush()
+                os.fsync(stream.fileno())
+            if self._safe_path(relative_path) != path:
+                raise FileAccessError("O caminho de destino mudou durante a edição.")
+            os.replace(temporary_path, path)
+            temporary_path = None
+        except OSError as exc:
+            raise FileAccessError(f"Não foi possível gravar {relative_path}: {exc}") from exc
+        finally:
+            if temporary_path is not None:
+                try:
+                    os.unlink(temporary_path)
+                except FileNotFoundError:
+                    pass

@@ -8,10 +8,10 @@ Assistente pessoal de IA para desenvolvimento de software, automação e anális
 
 - **Projeto próprio:** arquitetura e implementação desenvolvidas para a LZ AI.
 - **Modelo intercambiável:** permitir provedores remotos e modelos locais, sem prender o projeto a um único fornecedor.
-- **Controle do usuário:** ações destrutivas, administrativas ou externas exigem confirmação.
-- **Workspace protegido:** o agente começa trabalhando apenas em pastas explicitamente autorizadas.
+- **Controle do usuário:** ações de escrita exigem aprovação explícita; ações destrutivas, administrativas ou externas terão controles adicionais.
+- **Workspace protegido:** o agente trabalha apenas em pastas explicitamente autorizadas.
 - **Verificação antes da entrega:** executar testes e conferir resultados sempre que possível.
-- **Transparência:** registrar o que o agente leu, alterou, executou e por quê.
+- **Transparência:** mostrar diffs antes de salvar e informar o que foi lido ou alterado.
 - **Arquivos grandes:** processar conteúdo localmente e em partes quando necessário; limites de APIs externas continuam valendo quando forem usadas.
 
 ## Começar
@@ -33,13 +33,13 @@ No Linux/macOS, crie e ative o ambiente virtual com `python3 -m venv .venv` e o 
 Configure `LZ_AI_BASE_URL`, `LZ_AI_MODEL` e, para provedores remotos, `LZ_AI_API_KEY`. Veja [docs/MODELS.md](docs/MODELS.md).
 
 - `lz-ai --chat`: conversa sem acessar arquivos.
-- `lz-ai --agent --workspace "C:\\caminho\\do\\projeto"`: modo agente que pode listar e ler arquivos apenas dentro da pasta autorizada.
+- `lz-ai --agent --workspace "C:\\caminho\\do\\projeto"`: agente que lista, lê e propõe edições. Cada edição mostra um diff e exige confirmação no terminal.
 
 O modo agente exige um modelo/provedor com suporte a chamadas de ferramentas. Chamadas remotas podem gerar cobrança; o conteúdo dos arquivos lidos é enviado ao provedor configurado. Não salve chaves de API no repositório.
 
 ## Estado atual
 
-A LZ AI já possui conversa e um agente experimental de leitura. Ele não edita arquivos, executa comandos, controla mouse/teclado ou navega na rede. Esses recursos serão adicionados em etapas, com permissões explícitas e testes.
+A LZ AI já possui conversa, leitura de projetos e edição de arquivos com aprovação. Ela ainda não executa comandos, controla mouse/teclado, navega na rede ou processa anexos multimídia. Esses recursos serão adicionados em etapas, com permissões explícitas e testes.
 
 ## Licenças e referências
 

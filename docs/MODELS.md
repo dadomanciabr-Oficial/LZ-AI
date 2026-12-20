@@ -16,7 +16,7 @@ Nunca coloque chaves em arquivos versionados, prints ou mensagens. Configure-as 
 $env:LZ_AI_BASE_URL = "https://api.openai.com/v1"
 $env:LZ_AI_MODEL = "SEU_MODELO"
 $env:LZ_AI_API_KEY = "SUA_CHAVE"
-lz-ai --agent
+lz-ai --agent --workspace "C:\\caminho\\do\\projeto"
 ```
 
 Substitua o modelo pelo identificador disponível na sua conta. Chamadas remotas podem gerar cobrança e estão sujeitas aos limites do provedor.
@@ -30,7 +30,7 @@ Substitua o modelo pelo identificador disponível na sua conta. Chamadas remotas
 ```powershell
 $env:LZ_AI_BASE_URL = "http://localhost:11434/v1"
 $env:LZ_AI_MODEL = "NOME_DO_MODELO_INSTALADO"
-lz-ai --agent
+lz-ai --agent --workspace "C:\\caminho\\do\\projeto"
 ```
 
 A compatibilidade com chamadas de ferramentas varia conforme a versão do Ollama e o modelo escolhido. Se não funcionar, teste primeiro `lz-ai --chat`.
@@ -38,14 +38,18 @@ A compatibilidade com chamadas de ferramentas varia conforme a versão do Ollama
 ## Ferramentas disponíveis no modo agente
 
 - `list_project_files`: lista até 100 arquivos, sem incluir itens ocultos por padrão.
-- `read_project_file`: lê arquivos de texto UTF-8 com limite de 200 KB por chamada.
+- `read_project_file`: lê até 250 linhas por chamada, com limite de 200 KB. Em arquivos maiores, o modelo pode continuar a partir de `next_offset` (até 500 linhas por chamada), sem reler os trechos anteriores.
+- `edit_project_file`: prepara uma alteração e mostra um diff; só grava após o usuário digitar `S` no terminal.
 - Caminhos são limitados ao workspace informado em `--workspace`.
 - Arquivos ocultos e nomes comuns de credenciais/chaves privadas são bloqueados.
-- O agente não possui ferramenta de escrita, terminal, rede ou controle de mouse/teclado.
+- Arquivos novos só podem ser criados dentro de pastas que já existem.
+- O agente não possui terminal, rede ou controle de mouse/teclado.
 
 ## Privacidade e limites
 
 - O histórico fica apenas na memória durante a sessão.
 - O conteúdo de arquivos lidos é enviado ao provedor configurado para que o modelo possa analisá-lo. Com provedor remoto, esses dados saem do computador e ficam sujeitos às políticas e retenção desse provedor.
 - Arquivos binários, caminhos fora do workspace e arquivos acima do limite são rejeitados.
-- O modo agente é somente leitura. Edição e execução de comandos serão implementadas separadamente, com confirmação explícita.
+- O diff é limitado a 30.000 caracteres por edição; alterações maiores precisam ser divididas.
+- Antes de salvar, a LZ AI verifica se o arquivo continua igual ao conteúdo usado na prévia. Se alguém o alterar nesse intervalo, a gravação é cancelada.
+- O modo agente não executa comandos. Essa capacidade será implementada separadamente, com permissões e aprovação.
