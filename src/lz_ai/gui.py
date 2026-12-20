@@ -216,11 +216,15 @@ class LZAIDesktop:
         self.status.configure(text="● " + text.upper(), fg=color)
 
     def _connect_model(self) -> None:
+        self.broker = None
+        self.agent = None
+        self.session = None
         try:
+            # O painel de arquivos deve continuar funcionando mesmo sem modelo configurado.
+            self.files = WorkspaceFiles(Workspace(self.workspace_path))
             config = ModelConfig.from_env()
             model = OpenAICompatibleModel(config)
             self.broker = ForegroundApprovalBroker()
-            self.files = WorkspaceFiles(Workspace(self.workspace_path))
             self.agent = WorkspaceAgent(
                 model, self.files,
                 approval_request=self.broker.request,
