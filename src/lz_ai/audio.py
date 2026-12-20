@@ -45,10 +45,11 @@ class LocalVoiceIO:
             raise VoiceAudioError(f"Modelo de voz Piper não encontrado: {self.piper_model}")
         if sample_rate not in {16_000, 22_050, 44_100, 48_000}:
             raise VoiceAudioError("Taxa de amostragem não suportada.")
-        if not 100 <= threshold <= 10_000:
+        if not 100 <= threshold <= 10_000 or not 100 <= barge_in_threshold <= 10_000:
             raise VoiceAudioError("Limiar de áudio inválido.")
         self.sample_rate = sample_rate
         self.threshold = threshold
+        self.barge_in_threshold = barge_in_threshold
         self.silence_seconds = silence_seconds
         self.max_utterance_seconds = max_utterance_seconds
         self.listen_timeout_seconds = listen_timeout_seconds
