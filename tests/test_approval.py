@@ -1,6 +1,5 @@
 """Testes do canal de aprovação em primeiro plano."""
 
-import queue
 import threading
 import unittest
 
