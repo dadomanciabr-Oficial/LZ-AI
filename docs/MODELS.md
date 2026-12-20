@@ -57,7 +57,7 @@ A compatibilidade com chamadas de ferramentas varia conforme a versão do Ollama
 
 ## Execução controlada de comandos
 
-No modo agente, a LZ AI pode solicitar um conjunto limitado de comandos de desenvolvimento:
+No modo agente, a LZ AI pode solicitar um conjunto inicial e deliberadamente pequeno de comandos de desenvolvimento:
 
 - Python: python -m unittest, python -m pytest e python -m compileall.
 - Git: consultas de status, diff, histórico e arquivos rastreados.
@@ -65,6 +65,6 @@ No modo agente, a LZ AI pode solicitar um conjunto limitado de comandos de desen
 - Rust: cargo test, cargo check e cargo build.
 - Go: go test ./..., go vet ./... e go build ./....
 
-Cada comando é apresentado no terminal e só executa após o usuário digitar S. O processo usa argumentos separados, sem shell, trabalha com o workspace como diretório atual, tem timeout máximo de 120 segundos por padrão e a saída exibida é truncada em 20.000 caracteres. Há limite de 10 comandos por sessão. Variáveis de ambiente com nomes associados a chaves, tokens, senhas e credenciais são removidas do ambiente filho.
+Cada comando é apresentado no terminal e só executa após o usuário digitar S. O processo usa argumentos separados, sem shell, trabalha com o workspace como diretório atual, tem timeout máximo de 120 segundos por padrão e a saída exibida é truncada em 20.000 caracteres. Nesta primeira versão, apenas comandos Python de testes/compilação e consultas Git são permitidos. Há limite de 10 comandos por sessão. Variáveis de ambiente com nomes associados a chaves, tokens, senhas e credenciais são removidas do ambiente filho.
 
 **Limitação de segurança:** isso não é uma sandbox. Testes e builds executam código do projeto e podem acessar arquivos, processos ou rede conforme as permissões do usuário. Aprove somente comandos e projetos confiáveis. O agente não deve tentar contornar a lista permitida.
