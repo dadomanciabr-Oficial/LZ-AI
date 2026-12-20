@@ -5,9 +5,9 @@ from pathlib import Path
 import unittest
 from unittest.mock import patch
 
-from lz_ai.cli import (
+from lz_ai.approval import ForegroundApprovalBroker\nfrom lz_ai.cli import (
     build_parser, confirm_command, confirm_file_edit,
-    run_diagnostics, run_voice_diagnostics,
+    run_agent_with_foreground_approval, run_diagnostics, run_voice_diagnostics,
 )
 
 
@@ -36,6 +36,42 @@ class ConfirmFileEditTests(unittest.TestCase):
         rendered = output.getvalue()
         self.assertNotIn("\x1b", rendered)
         self.assertIn("[31mtexto colorido[0m", rendered)
+
+
+class ForegroundApprovalCliTests(unittest.TestCase):
+    def test_worker_edit_request_is_shown_and_approved_in_terminal(self):
+        broker = ForegroundApprovalBroker()
+
+        class FakeAgent:
+            def run(self, messages):
+                approved = broker.request("file_edit", "Editar app.py", "+novo")
+                return "salvo" if approved else "cancelado"
+
+        output = StringIO()
+        with patch("builtins.input", return_value="s"), patch("sys.stdout", output):
+            answer = run_agent_with_foreground_approval(
+                FakeAgent(), [{"role": "user", "content": "edite"}], broker
+            )
+        self.assertEqual(answer, "salvo")
+        self.assertIn("Editar app.py", output.getvalue())
+        self.assertIn("+novo", output.getvalue())
+        broker.close()
+
+    def test_empty_terminal_answer_rejects_foreground_request(self):
+        broker = ForegroundApprovalBroker()
+
+        class FakeAgent:
+            def run(self, messages):
+                approved = broker.request("file_edit", "Editar app.py", "+novo")
+                return "salvo" if approved else "cancelado"
+
+        with patch("builtins.input", return_value=""), patch("sys.stdout", new_callable=StringIO):
+            answer = run_agent_with_foreground_approval(
+                FakeAgent(), [{"role": "user", "content": "edite"}], broker
+            )
+        self.assertEqual(answer, "cancelado")
+        broker.close()
+
 
 class VoiceDiagnosticsTests(unittest.TestCase):
     def test_voice_doctor_flag_is_available(self):
