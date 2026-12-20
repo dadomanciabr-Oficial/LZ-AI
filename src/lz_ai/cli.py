@@ -21,12 +21,12 @@ from lz_ai.filesystem import WorkspaceFiles
 from lz_ai.model import ModelConfig, ModelError, OpenAICompatibleModel
 from lz_ai.platforms import detect_host, detect_wsl
 from lz_ai.sandbox import SandboxRunner
-from lz_ai.voice_agent import run_voice_agent_session
 from lz_ai.voice import (
     VoiceState, VoiceStateMachine, split_speech_chunks,
     take_ready_speech_chunks,
 )
 from lz_ai.task_queue import TaskEventKind
+from lz_ai.voice_agent import run_voice_agent_session
 from lz_ai.workspace import Workspace
 
 
