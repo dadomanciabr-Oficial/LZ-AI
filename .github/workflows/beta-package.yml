@@ -1,0 +1,60 @@
+name: Validacao do pacote Beta
+
+on:
+  push:
+    branches: [main, "ci/**"]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  package-windows:
+    name: Build e smoke test do pacote / Windows
+    runs-on: windows-latest
+    steps:
+      - name: Baixar o codigo
+        uses: actions/checkout@v4
+
+      - name: Configurar Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Instalar ferramentas de empacotamento
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install build twine
+
+      - name: Construir wheel e source distribution
+        run: python -m build
+
+      - name: Validar metadados dos pacotes
+        run: python -m twine check dist/*
+
+      - name: Instalar wheel em ambiente limpo
+        shell: pwsh
+        run: |
+          python -m venv .beta-venv
+          $wheel = Get-ChildItem dist\*.whl | Select-Object -First 1
+          if (-not $wheel) {
+            throw "Nenhum wheel foi produzido."
+          }
+          .\.beta-venv\Scripts\python.exe -m pip install --no-deps $wheel.FullName
+
+      - name: Verificar comandos instalados
+        shell: pwsh
+        run: |
+          .\.beta-venv\Scripts\lz-ai.exe --version
+          .\.beta-venv\Scripts\lz-ai.exe --help
+          .\.beta-venv\Scripts\lz-ai.exe --doctor
+
+      - name: Guardar pacotes para inspecao
+        uses: actions/upload-artifact@v4
+        with:
+          name: lz-ai-beta-package
+          path: dist/*
+          if-no-files-found: error
+          retention-days: 14
