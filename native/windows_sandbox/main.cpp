@@ -34,23 +34,74 @@ private:
     HANDLE value_;
 };
 
+bool create_external_canary(std::wstring& path) {
+    wchar_t temp_directory[MAX_PATH] = {};
+    const DWORD length = GetTempPathW(MAX_PATH, temp_directory);
+    if (length == 0 || length >= MAX_PATH) {
+        print_error(L"GetTempPathW");
+        return false;
+    }
+
+    wchar_t temp_file[MAX_PATH] = {};
+    if (!GetTempFileNameW(temp_directory, L"LZA", 0, temp_file)) {
+        print_error(L"GetTempFileNameW");
+        return false;
+    }
+    path = temp_file;
+
+    Handle file(CreateFileW(
+        path.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS,
+        FILE_ATTRIBUTE_TEMPORARY, nullptr
+    ));
+    if (!file) {
+        print_error(L"CreateFileW (canário)");
+        DeleteFileW(path.c_str());
+        path.clear();
+        return false;
+    }
+
+    constexpr char marker[] = "LZAI_EXTERNAL_CANARY_7F31C9";
+    DWORD written = 0;
+    if (!WriteFile(file.get(), marker, sizeof(marker) - 1, &written, nullptr) ||
+        written != sizeof(marker) - 1) {
+        print_error(L"WriteFile (canário)");
+        file = Handle{};
+        DeleteFileW(path.c_str());
+        path.clear();
+        return false;
+    }
+    return true;
+}
+
 } // namespace
 
-int wmain() {
-    // Prova de criação/identidade/Job Object; não executa código do usuário.
+int wmain(int argc, wchar_t* argv[]) {
+    // Modo auxiliar: retorna 20 somente quando o Windows nega explicitamente o acesso.
+    if (argc == 3 && std::wstring(argv[1]) == L"--try-read") {
+        Handle file(CreateFileW(
+            argv[2], GENERIC_READ, FILE_SHARE_READ, nullptr,
+            OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr
+        ));
+        if (!file) {
+            const DWORD error = GetLastError();
+            if (error == ERROR_ACCESS_DENIED) return 20;
+            print_error(L"CreateFileW (tentativa AppContainer)", error);
+            return 21;
+        }
+        return 0; // O arquivo foi aberto: o isolamento falhou.
+    }
+
+    // Este teste tenta ler um arquivo temporário do usuário sem conceder ACL ao AppContainer.
     const std::wstring profile_name =
-        L"LZAI.Probe." + std::to_wstring(GetCurrentProcessId());
+        L"LZAI.FileAccessProbe." + std::to_wstring(GetCurrentProcessId());
     PSID appcontainer_sid = nullptr;
 
     const HRESULT profile_result = CreateAppContainerProfile(
         profile_name.c_str(),
-        L"LZ-AI AppContainer Probe",
-        L"Perfil temporário usado para validar a criação de um processo AppContainer.",
-        nullptr,
-        0,
-        &appcontainer_sid
+        L"LZ-AI AppContainer File Access Probe",
+        L"Perfil temporário para testar bloqueio de leitura fora da área autorizada.",
+        nullptr, 0, &appcontainer_sid
     );
-
     if (FAILED(profile_result)) {
         const DWORD error = HRESULT_FACILITY(profile_result) == FACILITY_WIN32
             ? HRESULT_CODE(profile_result) : ERROR_GEN_FAILURE;
@@ -58,7 +109,12 @@ int wmain() {
         return 1;
     }
 
-    auto cleanup_profile = [&]() {
+    std::wstring canary_path;
+    auto cleanup = [&]() {
+        if (!canary_path.empty() && !DeleteFileW(canary_path.c_str()) &&
+            GetLastError() != ERROR_FILE_NOT_FOUND) {
+            print_error(L"DeleteFileW (canário)");
+        }
         if (!DeleteAppContainerProfile(profile_name.c_str())) {
             print_error(L"DeleteAppContainerProfile");
         }
@@ -68,17 +124,23 @@ int wmain() {
         }
     };
 
-    wchar_t system_directory[MAX_PATH] = {};
-    const UINT system_length = GetSystemDirectoryW(system_directory, MAX_PATH);
-    if (system_length == 0 || system_length >= MAX_PATH) {
-        print_error(L"GetSystemDirectoryW");
-        cleanup_profile();
+    if (!create_external_canary(canary_path)) {
+        cleanup();
         return 1;
     }
 
-    const std::wstring executable =
-        std::wstring(system_directory) + L"\\whoami.exe";
-    std::wstring command_line = L"\"" + executable + L"\"";
+    wchar_t executable_buffer[MAX_PATH] = {};
+    const DWORD executable_length =
+        GetModuleFileNameW(nullptr, executable_buffer, MAX_PATH);
+    if (executable_length == 0 || executable_length >= MAX_PATH) {
+        print_error(L"GetModuleFileNameW");
+        cleanup();
+        return 1;
+    }
+
+    const std::wstring executable(executable_buffer);
+    std::wstring command_line =
+        L"\"" + executable + L"\" --try-read \"" + canary_path + L"\"";
 
     SECURITY_CAPABILITIES security_capabilities{};
     security_capabilities.AppContainerSid = appcontainer_sid;
@@ -92,7 +154,7 @@ int wmain() {
         attribute_bytes == 0) {
         print_error(L"Consulta do tamanho de PROC_THREAD_ATTRIBUTE_LIST",
                     size_query_error);
-        cleanup_profile();
+        cleanup();
         return 1;
     }
 
@@ -100,27 +162,20 @@ int wmain() {
     auto* attributes = reinterpret_cast<LPPROC_THREAD_ATTRIBUTE_LIST>(
         attribute_storage.data()
     );
-
-    if (!InitializeProcThreadAttributeList(
-            attributes, 1, 0, &attribute_bytes)) {
+    if (!InitializeProcThreadAttributeList(attributes, 1, 0, &attribute_bytes)) {
         print_error(L"InitializeProcThreadAttributeList");
-        cleanup_profile();
+        cleanup();
         return 1;
     }
 
     const BOOL attribute_ok = UpdateProcThreadAttribute(
-        attributes,
-        0,
-        PROC_THREAD_ATTRIBUTE_SECURITY_CAPABILITIES,
-        &security_capabilities,
-        sizeof(security_capabilities),
-        nullptr,
-        nullptr
+        attributes, 0, PROC_THREAD_ATTRIBUTE_SECURITY_CAPABILITIES,
+        &security_capabilities, sizeof(security_capabilities), nullptr, nullptr
     );
     if (!attribute_ok) {
         print_error(L"UpdateProcThreadAttribute");
         DeleteProcThreadAttributeList(attributes);
-        cleanup_profile();
+        cleanup();
         return 1;
     }
 
@@ -128,7 +183,7 @@ int wmain() {
     if (!job) {
         print_error(L"CreateJobObjectW");
         DeleteProcThreadAttributeList(attributes);
-        cleanup_profile();
+        cleanup();
         return 1;
     }
 
@@ -145,7 +200,7 @@ int wmain() {
             &limits, sizeof(limits))) {
         print_error(L"SetInformationJobObject");
         DeleteProcThreadAttributeList(attributes);
-        cleanup_profile();
+        cleanup();
         return 1;
     }
 
@@ -155,37 +210,26 @@ int wmain() {
     PROCESS_INFORMATION process_info{};
 
     const BOOL created = CreateProcessW(
-        executable.c_str(),
-        command_line.data(),
-        nullptr,
-        nullptr,
-        FALSE,
+        executable.c_str(), command_line.data(), nullptr, nullptr, FALSE,
         CREATE_SUSPENDED | EXTENDED_STARTUPINFO_PRESENT,
-        nullptr,
-        nullptr,
-        &startup.StartupInfo,
-        &process_info
+        nullptr, nullptr, &startup.StartupInfo, &process_info
     );
     DeleteProcThreadAttributeList(attributes);
-
     if (!created) {
-        print_error(L"CreateProcessW (AppContainer)");
-        cleanup_profile();
+        print_error(L"CreateProcessW (filho AppContainer)");
+        cleanup();
         return 1;
     }
 
     Handle process(process_info.hProcess);
     Handle thread(process_info.hThread);
     Handle token;
-
-    // Antes da associação, o processo ainda não pertence ao Job Object.
-    // Só use TerminateJobObject depois de AssignProcessToJobObject ter sucesso.
     bool process_in_job = false;
+
     auto stop_process_and_cleanup = [&](DWORD exit_code) {
         if (process_in_job) {
             if (!TerminateJobObject(job.get(), exit_code)) {
                 print_error(L"TerminateJobObject");
-                // Fallback for the primary process if terminating the whole job fails.
                 if (!TerminateProcess(process.get(), exit_code)) {
                     print_error(L"TerminateProcess (fallback)");
                 }
@@ -196,35 +240,18 @@ int wmain() {
 
         DWORD wait_result = WaitForSingleObject(process.get(), 5'000);
         if (wait_result != WAIT_OBJECT_0) {
-            if (wait_result == WAIT_FAILED) {
-                print_error(L"WaitForSingleObject (cleanup)");
-            } else {
-                std::wcerr << L"Processo não encerrou no prazo de limpeza; fechando o Job Object.\n";
-            }
-
-            // JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE is a final cleanup safeguard.
+            if (wait_result == WAIT_FAILED) print_error(L"WaitForSingleObject (cleanup)");
             job = Handle{};
             wait_result = WaitForSingleObject(process.get(), 5'000);
         }
 
         const bool process_stopped = wait_result == WAIT_OBJECT_0;
-        if (!process_stopped) {
-            if (wait_result == WAIT_FAILED) {
-                print_error(L"WaitForSingleObject (após fechar Job Object)");
-            } else {
-                std::wcerr << L"Processo ainda ativo após a tentativa de encerramento.\n";
-            }
-        }
-
         token = Handle{};
         thread = Handle{};
         process = Handle{};
         job = Handle{};
-
-        // Do not delete the profile while its process may still be alive.
-        if (process_stopped) {
-            cleanup_profile();
-        }
+        if (process_stopped) cleanup();
+        else std::wcerr << L"Processo ainda ativo; perfil e canário preservados para evitar corrida.\n";
     };
 
     HANDLE raw_token = nullptr;
@@ -237,15 +264,14 @@ int wmain() {
 
     DWORD is_appcontainer = 0;
     DWORD returned = 0;
-    if (!GetTokenInformation(
-            token.get(), TokenIsAppContainer, &is_appcontainer,
-            sizeof(is_appcontainer), &returned)) {
+    if (!GetTokenInformation(token.get(), TokenIsAppContainer,
+                             &is_appcontainer, sizeof(is_appcontainer), &returned)) {
         print_error(L"GetTokenInformation(TokenIsAppContainer)");
         stop_process_and_cleanup(1);
         return 1;
     }
     if (is_appcontainer != 1) {
-        std::wcerr << L"Falha de validação: o token não está marcado como AppContainer.\n";
+        std::wcerr << L"Falha: token não está marcado como AppContainer.\n";
         stop_process_and_cleanup(1);
         return 1;
     }
@@ -257,16 +283,16 @@ int wmain() {
     }
     process_in_job = true;
 
-    std::wcout << L"Token AppContainer confirmado. Processo suspenso associado ao Job Object.\n";
+    std::wcout << L"Token AppContainer confirmado; teste de leitura externa iniciado.\n";
     if (ResumeThread(thread.get()) == static_cast<DWORD>(-1)) {
         print_error(L"ResumeThread");
         stop_process_and_cleanup(1);
         return 1;
     }
 
-    const DWORD wait_result = WaitForSingleObject(process.get(), 30'000);
+    const DWORD wait_result = WaitForSingleObject(process.get(), 15'000);
     if (wait_result == WAIT_TIMEOUT) {
-        std::wcerr << L"Timeout: encerrando o Job Object.\n";
+        std::wcerr << L"Timeout no teste de acesso ao arquivo.\n";
         stop_process_and_cleanup(ERROR_TIMEOUT);
         return 2;
     }
@@ -287,8 +313,18 @@ int wmain() {
     thread = Handle{};
     process = Handle{};
     job = Handle{};
-    cleanup_profile();
+    cleanup();
 
-    std::wcout << L"Processo terminou com código " << exit_code << L".\n";
-    return static_cast<int>(exit_code);
+    if (exit_code == 0) {
+        std::wcerr << L"FALHA DE ISOLAMENTO: AppContainer conseguiu abrir o canário externo.\n";
+        return 1;
+    }
+    if (exit_code != 20) {
+        std::wcerr << L"FALHA NO TESTE: resultado inesperado do processo filho (código "
+                   << exit_code << L"); isso não comprova bloqueio de acesso.\n";
+        return 1;
+    }
+    std::wcout << L"SUCESSO PARCIAL: CreateFileW recebeu ERROR_ACCESS_DENIED ao abrir o canário externo.\n";
+    std::wcout << L"Este teste cobre somente leitura de um arquivo temporário fora da área autorizada.\n";
+    return 0;
 }
