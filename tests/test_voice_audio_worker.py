@@ -106,6 +106,34 @@ class VoiceAudioWorkerTests(unittest.TestCase):
         finally:
             worker.close()
 
+
+    def test_barge_in_discards_later_queued_chunks_for_same_task(self):
+        class InterruptingVoiceIO(FakeVoiceIO):
+            def __init__(self):
+                super().__init__()
+                self.spoken = []
+            def speak(self, text):
+                self.spoken.append(text)
+                return "pare agora" if text == "Primeira." else None
+
+        voice_io = InterruptingVoiceIO()
+        worker = _VoiceAudioWorker(voice_io)
+        worker.start()
+        try:
+            worker.speak("Primeira.", "task-1")
+            worker.speak("Segunda.", "task-1")
+            self.assertEqual(
+                worker.events.get(timeout=1), ("spoken", "pare agora", "task-1")
+            )
+            deadline = time.monotonic() + 1
+            while len(voice_io.spoken) < 1 and time.monotonic() < deadline:
+                time.sleep(0.01)
+            self.assertEqual(voice_io.spoken, ["Primeira."])
+            discarded = worker.events.get(timeout=1)
+            self.assertEqual(discarded, ("discarded", None, "task-1"))
+        finally:
+            worker.close()
+
     def test_audio_error_is_reported_to_coordinator(self):
         class BrokenVoiceIO:
             def listen_and_transcribe(self, *, timeout_seconds, announce):
