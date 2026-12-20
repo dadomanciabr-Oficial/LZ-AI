@@ -20,7 +20,8 @@ class VoiceState(str, Enum):
 _ALLOWED_TRANSITIONS: dict[VoiceState, set[VoiceState]] = {
     VoiceState.IDLE: {VoiceState.LISTENING},
     VoiceState.LISTENING: {
-        VoiceState.TRANSCRIBING, VoiceState.INTERRUPTED, VoiceState.ERROR,
+        VoiceState.TRANSCRIBING, VoiceState.THINKING,
+        VoiceState.INTERRUPTED, VoiceState.ERROR,
     },
     VoiceState.TRANSCRIBING: {
         VoiceState.THINKING, VoiceState.LISTENING, VoiceState.INTERRUPTED,
