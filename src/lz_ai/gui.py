@@ -485,3 +485,4 @@ def launch_gui(workspace: str | Path | None = None) -> int:
     root.after(1250, open_main)
     root.mainloop()
     return 0
+\nif __name__ == "__main__":\n    raise SystemExit(launch_gui())\n
