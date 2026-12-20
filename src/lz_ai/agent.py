@@ -85,7 +85,7 @@ class ReadOnlyAgent:
     def run(self, messages: list[dict[str, Any]]) -> str:
         """Executa até max_tool_rounds ciclos; nunca altera arquivos ou roda comandos."""
         conversation = list(messages)
-        for _ in range(self.max_tool_rounds + 1):
+        for round_index in range(self.max_tool_rounds + 1):
             response = self.model.complete(conversation, tools=TOOLS)
             message = response.get("message", {})
             if not isinstance(message, dict):
@@ -96,6 +96,10 @@ class ReadOnlyAgent:
                 if isinstance(content, str) and content.strip():
                     return content.strip()
                 raise ModelError("O modelo não retornou texto nem chamadas de ferramenta.")
+            if round_index >= self.max_tool_rounds:
+                raise ModelError(
+                    f"O modelo excedeu o limite de {self.max_tool_rounds} ciclos de ferramentas."
+                )
             if not isinstance(tool_calls, list) or len(tool_calls) > 5:
                 raise ModelError("O modelo retornou uma quantidade inválida de chamadas de ferramenta.")
 
@@ -125,6 +129,4 @@ class ReadOnlyAgent:
                     "tool_call_id": call_id,
                     "content": result[:200_000],
                 })
-        raise ModelError(
-            f"O modelo excedeu o limite de {self.max_tool_rounds} ciclos de ferramentas."
-        )
+        raise ModelError("O modelo encerrou sem fornecer uma resposta final.")
