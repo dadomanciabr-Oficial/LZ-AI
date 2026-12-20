@@ -37,6 +37,13 @@ Referências:
 - https://github.com/OHF-Voice/piper1-gpl/blob/main/docs/VOICES.md
 - https://github.com/OHF-Voice/piper1-gpl/blob/main/docs/LICENSING.md
 
+**Candidato inicial para teste manual:** Cadu, voz masculina pt-BR de qualidade média, 22.050 Hz, do catálogo oficial `rhasspy/piper-voices`, com licença MIT. É uma escolha provisória pela compatibilidade de idioma e licença clara; a qualidade percebida ainda precisa ser ouvida e avaliada no Windows. A voz Miro High de TarcisoAmorim aparece como qualidade alta, mas sua licença é CC BY-NC-SA 4.0; não deve ser tratada como opção de redistribuição comercial e exige cumprir as condições dessa licença.
+
+Referências de modelos e licenças:
+- https://piperhub.org/model/cadu-brazilian-portuguese-medium-piper-voices/
+- https://huggingface.co/rhasspy/piper-voices
+- https://piperhub.org/model/miro-brazilian-portuguese-high-tarciso/
+
 ### Cérebro e streaming
 
 O adaptador atual usa Chat Completions sem streaming. Evoluir a camada de modelo para streaming incremental, preservando o adaptador atual e compatibilidade com provedores OpenAI-compatible. A conversa local sem cobrança pode usar Ollama, se houver modelo instalado e compatível; provedores online serão opcionais e nunca serão ativados silenciosamente.
