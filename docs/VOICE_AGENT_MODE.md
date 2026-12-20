@@ -9,6 +9,7 @@ Use `lz-ai --agent --voice` para conversar com o agente por voz enquanto ele exe
 - A thread principal continua processando fila do agente, mensagens digitadas e aprovações enquanto Whisper.cpp ou Piper trabalham. A captura/transcrição local não bloqueia a coordenação da sessão.
 - Enquanto o agente trabalha, a interface faz pequenas janelas de escuta e aceita novas mensagens por voz ou texto. A transcrição pode levar alguns segundos; durante esse processamento, a thread de áudio aguarda o Whisper.cpp terminar antes de iniciar outra captura, enquanto a coordenadora principal continua responsiva.
 - Uma tarefa é executada por vez; mensagens seguintes entram na fila limitada e recebem o histórico atualizado.
+- Ao iniciar uma tarefa, a voz pode anunciar uma frase fixa de progresso ("Estou analisando sua solicitação."). Ao surgir uma aprovação, anuncia apenas que a autorização é necessária no terminal; IDs, caminhos, diffs, argumentos de ferramentas e conteúdo interno nunca são enviados à fala como progresso.
 - Durante a fala do Piper, o fluxo duplex existente permite interromper o assistente falando. A transcrição da interrupção é enfileirada como nova mensagem.
 - O microfone não fica aberto em paralelo com outro leitor de áudio; a escuta ociosa e a reprodução duplex são coordenadas pela mesma thread.
 - Para aprovar uma edição, use o terminal: `/aprovar ID_COMPLETO` ou `/negar ID_COMPLETO`. Voz e texto comum nunca aprovam alterações.
