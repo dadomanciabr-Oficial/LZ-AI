@@ -29,7 +29,7 @@ Requisitos: Windows 11 e Python 3.11 ou superior.
 
 ```powershell
 py -3.11 -m venv .venv
-.\\.venv\\Scripts\\Activate.ps1
+.\\.venv\Scripts\Activate.ps1
 python -m pip install --upgrade pip
 pip install -e .
 lz-ai --help
@@ -40,7 +40,7 @@ lz-ai --help
 Configure `LZ_AI_BASE_URL`, `LZ_AI_MODEL` e, para provedores remotos, `LZ_AI_API_KEY`. Veja [docs/MODELS.md](docs/MODELS.md).
 
 - `lz-ai --chat`: conversa sem acessar arquivos.
-- `lz-ai --agent --workspace "C:\\caminho\\do\\projeto"`: agente que lista, lê, propõe edições e solicita comandos predefinidos. Edições e comandos exigem confirmação no terminal.
+- `lz-ai --agent --workspace "C:\caminho\do\projeto"`: agente que lista, lê, propõe edições e solicita comandos predefinidos. Edições e comandos exigem confirmação no terminal.
 
 O modo agente exige um modelo/provedor com suporte a chamadas de ferramentas. Chamadas remotas podem gerar cobrança; o conteúdo dos arquivos lidos é enviado ao provedor configurado. Não salve chaves de API no repositório.
 
