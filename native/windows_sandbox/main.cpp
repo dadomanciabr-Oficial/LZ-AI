@@ -132,9 +132,9 @@ bool create_sanitized_environment(std::vector<wchar_t>& block) {
 
     for (const auto& value : filtered_entries) {
         block.insert(block.end(), value.begin(), value.end());
-        block.push_back(L'\\0');
+        block.push_back(L'\0');
     }
-    block.push_back(L'\\0');
+    block.push_back(L'\0');
     return true;
 }
 
