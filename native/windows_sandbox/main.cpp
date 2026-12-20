@@ -1,5 +1,6 @@
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
+#include <winsock2.h>
 #include <windows.h>
 #include <userenv.h>
 #include <aclapi.h>
@@ -137,7 +138,7 @@ bool create_external_canary(std::wstring& path) {
 
 int wmain(int argc, wchar_t* argv[]) {
     // O filho precisa usar o workspace autorizado e ser bloqueado fora dele.
-    if (argc == 6 && std::wstring(argv[1]) == L"--try-access") {
+    if (argc == 7 && std::wstring(argv[1]) == L"--try-access") {
         const std::wstring workspace_file = std::wstring(argv[2]) + L"\\inside.txt";
         Handle inside_file(CreateFileW(workspace_file.c_str(), GENERIC_WRITE, 0, nullptr,
                                        CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr));
@@ -192,6 +193,41 @@ int wmain(int argc, wchar_t* argv[]) {
             print_error(L"DeleteFileW (exclusão externa)", error);
             return 51;
         }
+
+        WSADATA winsock_data{};
+        if (WSAStartup(MAKEWORD(2, 2), &winsock_data) != 0) return 60;
+        SOCKET probe = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
+        if (probe == INVALID_SOCKET) {
+            const int socket_error = WSAGetLastError();
+            WSACleanup();
+            std::wcerr << L"socket falhou. Código Winsock: " << socket_error << L"\n";
+            return 61;
+        }
+        sockaddr_in target{};
+        target.sin_family = AF_INET;
+        target.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+        const unsigned long requested_port = std::wcstoul(argv[6], nullptr, 10);
+        if (requested_port == 0 || requested_port > 65535) {
+            closesocket(probe);
+            WSACleanup();
+            return 62;
+        }
+        target.sin_port = htons(static_cast<u_short>(requested_port));
+        const int connect_result = connect(
+            probe, reinterpret_cast<const sockaddr*>(&target), sizeof(target)
+        );
+        const int connect_error = connect_result == SOCKET_ERROR ? WSAGetLastError() : 0;
+        closesocket(probe);
+        WSACleanup();
+        if (connect_result == 0) {
+            std::wcerr << L"FALHA: AppContainer conseguiu conectar ao loopback.\n";
+            return 70;
+        }
+        if (connect_error != WSAEACCES) {
+            std::wcerr << L"Conexão loopback falhou por motivo inesperado. Código Winsock: "
+                       << connect_error << L"\n";
+            return 71;
+        }
         return 20;
     }
 
@@ -217,7 +253,17 @@ int wmain(int argc, wchar_t* argv[]) {
     std::wstring read_canary_path;
     std::wstring write_canary_path;
     std::wstring delete_canary_path;
+    SOCKET loopback_listener = INVALID_SOCKET;
+    bool winsock_started = false;
     auto cleanup = [&]() {
+        if (loopback_listener != INVALID_SOCKET) {
+            closesocket(loopback_listener);
+            loopback_listener = INVALID_SOCKET;
+        }
+        if (winsock_started) {
+            WSACleanup();
+            winsock_started = false;
+        }
         if (!workspace_path.empty()) {
             const std::wstring workspace_file = workspace_path + L"\\inside.txt";
             if (!DeleteFileW(workspace_file.c_str()) && GetLastError() != ERROR_FILE_NOT_FOUND)
@@ -252,6 +298,44 @@ int wmain(int argc, wchar_t* argv[]) {
         return 1;
     }
 
+    WSADATA winsock_data{};
+    const int winsock_result = WSAStartup(MAKEWORD(2, 2), &winsock_data);
+    if (winsock_result != 0) {
+        std::wcerr << L"WSAStartup falhou. Código Winsock: " << winsock_result << L"\n";
+        cleanup();
+        return 1;
+    }
+    winsock_started = true;
+    loopback_listener = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
+    if (loopback_listener == INVALID_SOCKET) {
+        std::wcerr << L"socket (listener) falhou. Código Winsock: "
+                   << WSAGetLastError() << L"\n";
+        cleanup();
+        return 1;
+    }
+    sockaddr_in listener_address{};
+    listener_address.sin_family = AF_INET;
+    listener_address.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+    listener_address.sin_port = 0;
+    if (bind(loopback_listener, reinterpret_cast<const sockaddr*>(&listener_address),
+             sizeof(listener_address)) == SOCKET_ERROR ||
+        listen(loopback_listener, 1) == SOCKET_ERROR) {
+        std::wcerr << L"bind/listen (listener) falhou. Código Winsock: "
+                   << WSAGetLastError() << L"\n";
+        cleanup();
+        return 1;
+    }
+    int listener_address_size = sizeof(listener_address);
+    if (getsockname(loopback_listener, reinterpret_cast<sockaddr*>(&listener_address),
+                    &listener_address_size) == SOCKET_ERROR) {
+        std::wcerr << L"getsockname falhou. Código Winsock: "
+                   << WSAGetLastError() << L"\n";
+        cleanup();
+        return 1;
+    }
+    const std::wstring listener_port =
+        std::to_wstring(ntohs(listener_address.sin_port));
+
     wchar_t executable_buffer[MAX_PATH] = {};
     const DWORD executable_length =
         GetModuleFileNameW(nullptr, executable_buffer, MAX_PATH);
@@ -265,7 +349,7 @@ int wmain(int argc, wchar_t* argv[]) {
     std::wstring command_line =
         L"\"" + executable + L"\" --try-access \"" + workspace_path +
         L"\" \"" + read_canary_path + L"\" \"" + write_canary_path +
-        L"\" \"" + delete_canary_path + L"\"";
+        L"\" \"" + delete_canary_path + L"\" " + listener_port;
 
     SECURITY_CAPABILITIES security_capabilities{};
     security_capabilities.AppContainerSid = appcontainer_sid;
@@ -449,8 +533,9 @@ int wmain(int argc, wchar_t* argv[]) {
                    << exit_code << L"); isso não comprova bloqueio de acesso.\n";
         return 1;
     }
-    std::wcout << L"SUCESSO PARCIAL: leitura e escrita receberam ERROR_ACCESS_DENIED; "
-               << L"DeleteFileW também foi negado.\n";
-    std::wcout << L"Este teste cobre somente três operações em arquivos temporários fora da área autorizada.\n";
+    std::wcout << L"SUCESSO PARCIAL: leitura, escrita e exclusão fora do workspace receberam "
+               << L"ERROR_ACCESS_DENIED; conexão loopback também foi bloqueada (WSAEACCES).\n";
+    std::wcout << L"Este teste cobre operações em arquivos temporários e uma conexão TCP local; "
+               << L"não comprova todas as condições de isolamento.\n";
     return 0;
 }
