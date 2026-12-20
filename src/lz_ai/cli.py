@@ -56,7 +56,7 @@ def build_parser() -> argparse.ArgumentParser:
         default=Path.cwd(),
         help="Pasta de projeto que será usada como workspace (padrão: pasta atual).",
     )
-    parser.add_argument("--chat", action="store_true", help="Inicia uma conversa de texto.")
+    parser.add_argument("--gui", action="store_true", help="Abre a interface gráfica desktop.")\n    parser.add_argument("--chat", action="store_true", help="Inicia uma conversa de texto.")
     parser.add_argument(
         "--agent",
         action="store_true",
