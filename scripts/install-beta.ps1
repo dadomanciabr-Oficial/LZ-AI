@@ -45,7 +45,6 @@ $cliLauncher = Join-Path $InstallDir "LZ-AI-CLI.cmd"
 Set-Content -Path $cliLauncher -Encoding ASCII -Value '@echo off
 "%~dp0.venv\Scripts\lz-ai.exe" %*'
 
-$pythonw = Join-Path $venv "Scripts\pythonw.exe"
 $vbsLauncher = Join-Path $InstallDir "LZ-AI.vbs"
 Set-Content -Path $vbsLauncher -Encoding ASCII -Value 'Set shell = CreateObject("WScript.Shell")
 Set fso = CreateObject("Scripting.FileSystemObject")
