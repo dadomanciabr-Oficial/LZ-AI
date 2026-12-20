@@ -156,3 +156,60 @@ def take_ready_speech_chunks(text: str, max_chars: int = 220) -> tuple[list[str]
         break
 
     return ready, remainder
+
+
+@dataclass(slots=True)
+class AdaptiveVoiceGate:
+    """Detector RMS com piso adaptativo para acompanhar ruído ambiente lentamente.
+
+    O piso só aprende enquanto não há fala. A histerese evita alternar entre
+    fala e silêncio quando o volume fica perto do limiar.
+    """
+
+    base_threshold: int = 500
+    noise_multiplier: float = 2.0
+    smoothing: float = 0.05
+    noise_floor: float = 0.0
+    active: bool = False
+
+    def __post_init__(self) -> None:
+        if not isinstance(self.base_threshold, int) or not 100 <= self.base_threshold <= 10_000:
+            raise ValueError("base_threshold precisa ficar entre 100 e 10000.")
+        if not 1.2 <= self.noise_multiplier <= 5.0:
+            raise ValueError("noise_multiplier precisa ficar entre 1.2 e 5.0.")
+        if not 0.01 <= self.smoothing <= 0.5:
+            raise ValueError("smoothing precisa ficar entre 0.01 e 0.5.")
+
+    @property
+    def start_threshold(self) -> float:
+        return min(10_000.0, max(float(self.base_threshold), self.noise_floor * self.noise_multiplier))
+
+    @property
+    def stop_threshold(self) -> float:
+        return max(float(self.base_threshold) * 0.6, self.start_threshold * 0.65)
+
+    def is_speech(self, level: float) -> bool:
+        """Atualiza o piso de ruído e informa se o bloco pertence à fala."""
+        if not isinstance(level, (int, float)) or not math.isfinite(level) or level < 0:
+            raise ValueError("O nível RMS precisa ser um número finito não negativo.")
+
+        if self.active:
+            if level < self.stop_threshold:
+                self.active = False
+                self._learn_noise(level)
+                return False
+            return True
+
+        threshold = self.start_threshold
+        if level >= threshold:
+            self.active = True
+            return True
+
+        self._learn_noise(level)
+        return False
+
+    def _learn_noise(self, level: float) -> None:
+        if self.noise_floor == 0:
+            self.noise_floor = float(level)
+        else:
+            self.noise_floor += self.smoothing * (float(level) - self.noise_floor)
