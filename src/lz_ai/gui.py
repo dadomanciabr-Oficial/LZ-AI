@@ -218,7 +218,7 @@ class LZAIDesktop:
                 f"Workspace autorizado: {self.workspace_path}"
             )
             self.session = AgentSession(self.agent, [{"role": "system", "content": system}])
-            self._set_status(f"MODELO {config.model}", GREEN)
+            self._set_status(f"MODELO CONFIGURADO · {config.model}", ACCENT)
         except (ModelError, ValueError) as exc:
             self._set_status("CONFIGURAÇÃO NECESSÁRIA", "#fbbf24")
             self._append("system", f"Modelo ainda não conectado: {exc}\nAbra Configurações para ajustar o Ollama ou outro endpoint compatível.")
@@ -233,7 +233,7 @@ class LZAIDesktop:
             messagebox.showerror("Configuração inválida", str(exc), parent=self.root)
             return
         url = simpledialog.askstring(
-            "Modelo de IA", "Endereço compatível com OpenAI (Ollama local recomendado):",
+            "Modelo de IA", "Endereço local do Ollama (padrão: http://localhost:11434/v1):",
             initialvalue=current.get("base_url", "http://localhost:11434/v1"),
             parent=self.root,
         )
