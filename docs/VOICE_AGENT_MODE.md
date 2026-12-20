@@ -16,7 +16,7 @@ Use `lz-ai --agent --voice` para conversar com o agente por voz enquanto ele exe
 
 ## Limitações conhecidas
 
-- A detecção de fala usa limiar RMS simples; ruído ambiente e microfones diferentes podem exigir ajuste.
+- A detecção usa RMS com piso de ruído adaptativo e histerese: aprende lentamente o ruído enquanto não há fala e usa limiares separados para iniciar/encerrar um turno. O ajuste é local e não substitui calibração em microfones reais; ambientes muito ruidosos ainda podem exigir alteração de `LZ_AI_VOICE_THRESHOLD` e `LZ_AI_BARGE_IN_THRESHOLD`.
 - Durante a síntese/reprodução, a captura de interrupção usa o limiar de barge-in existente. Headphones são recomendados para reduzir eco acústico.
 - O encerramento aguarda a tarefa ativa terminar; cancelamento real de chamadas do modelo ainda não está implementado.
 - Esta integração precisa ser validada em hardware Windows real com microfone, alto-falantes/headset e modelos locais instalados. CI não comprova compatibilidade de dispositivos de áudio.
