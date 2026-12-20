@@ -51,7 +51,7 @@ class VoiceDiagnosticsTests(unittest.TestCase):
         report = output.getvalue()
         self.assertIn("LZ_AI_WHISPER_CPP", report)
         self.assertIn("sounddevice", report)
-        self.assertIn("nenhuma gravação foi iniciada", report) if "nenhuma gravação foi iniciada" in report else None
+        self.assertIn("não grava, reproduz nem envia áudio", report)
 
 
 class DiagnosticsTests(unittest.TestCase):
