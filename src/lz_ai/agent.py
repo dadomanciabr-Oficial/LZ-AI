@@ -96,6 +96,7 @@ class WorkspaceAgent:
         files: WorkspaceFiles,
         *,
         confirm_edit: Callable[[str, str], bool] | None = None,
+        approval_request: Callable[[str, str, str], bool] | None = None,
         command_runner: SandboxRunner | None = None,
         max_tool_rounds: int = 5,
     ) -> None:
@@ -104,6 +105,7 @@ class WorkspaceAgent:
         self.model = model
         self.files = files
         self.confirm_edit = confirm_edit
+        self.approval_request = approval_request
         self.command_runner = command_runner
         self.max_tool_rounds = max_tool_rounds
 
@@ -162,7 +164,7 @@ class WorkspaceAgent:
                     return "Erro: informe um caminho de arquivo válido."
                 if not isinstance(new_content, str):
                     return "Erro: o conteúdo novo precisa ser texto."
-                if self.confirm_edit is None:
+                if self.confirm_edit is None and self.approval_request is None:
                     return "Edição bloqueada: não existe confirmação local configurada."
                 old_content, diff = self.files.preview_text_write(path, new_content)
                 if not diff:
@@ -170,7 +172,12 @@ class WorkspaceAgent:
                 if len(diff) > 30_000:
                     return "Edição não aplicada: o diff excede 30.000 caracteres; divida a alteração."
                 try:
-                    approved = self.confirm_edit(path, diff)
+                    if self.approval_request is not None:
+                        approved = self.approval_request(
+                            "file_edit", f"Alterar arquivo: {path}", diff
+                        )
+                    else:
+                        approved = self.confirm_edit(path, diff)  # type: ignore[misc]
                 except (EOFError, KeyboardInterrupt):
                     approved = False
                 if not approved:
