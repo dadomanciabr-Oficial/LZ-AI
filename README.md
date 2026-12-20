@@ -39,7 +39,7 @@ O modo agente exige um modelo/provedor com suporte a chamadas de ferramentas. Ch
 
 ## Estado atual
 
-A LZ AI já possui conversa, leitura e edição de projetos com aprovação, além de uma primeira execução controlada de testes, builds e consultas Git. Os comandos disponíveis são limitados, executados sem shell e exigem confirmação no terminal. A execução de código do próprio projeto ainda pode acessar recursos do sistema; o workspace define o diretório de trabalho, não uma sandbox. A LZ AI ainda não controla mouse/teclado, navega na rede ou processa anexos multimídia.
+A LZ AI já possui conversa, leitura e edição de projetos com aprovação, além de uma primeira execução controlada de testes Python e consultas Git. Os comandos disponíveis são limitados, executados sem shell e exigem confirmação no terminal. A execução de código do próprio projeto ainda pode acessar recursos do sistema; o workspace define o diretório de trabalho, não uma sandbox. A LZ AI ainda não controla mouse/teclado, navega na rede ou processa anexos multimídia.
 
 ## Licenças e referências
 
