@@ -1,0 +1,64 @@
+"""Testes do adaptador de modelo compatível com OpenAI."""
+
+import json
+import os
+import unittest
+from unittest.mock import patch
+
+from lz_ai.model import ModelConfig, ModelError, OpenAICompatibleModel
+
+
+class FakeResponse:
+    def __init__(self, payload: dict) -> None:
+        self.payload = json.dumps(payload).encode("utf-8")
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *args):
+        return False
+
+    def read(self) -> bytes:
+        return self.payload
+
+
+class ModelConfigTests(unittest.TestCase):
+    def test_requires_model_name(self) -> None:
+        with patch.dict(os.environ, {}, clear=True):
+            with self.assertRaises(ModelError):
+                ModelConfig.from_env()
+
+    def test_local_endpoint_does_not_require_api_key(self) -> None:
+        env = {
+            "LZ_AI_BASE_URL": "http://localhost:11434/v1",
+            "LZ_AI_MODEL": "qwen2.5-coder",
+        }
+        with patch.dict(os.environ, env, clear=True):
+            config = ModelConfig.from_env()
+        self.assertIsNone(config.api_key)
+
+
+class ModelClientTests(unittest.TestCase):
+    @patch("lz_ai.model.urlopen")
+    def test_extracts_assistant_content(self, mock_urlopen) -> None:
+        mock_urlopen.return_value = FakeResponse(
+            {"choices": [{"message": {"content": "Olá! "}}]}
+        )
+        client = OpenAICompatibleModel(
+            ModelConfig("https://example.invalid/v1", "test-model", "test-key")
+        )
+        answer = client.reply([{"role": "user", "content": "Oi"}])
+        self.assertEqual(answer, "Olá!")
+
+    @patch("lz_ai.model.urlopen")
+    def test_rejects_unexpected_response(self, mock_urlopen) -> None:
+        mock_urlopen.return_value = FakeResponse({"unexpected": True})
+        client = OpenAICompatibleModel(
+            ModelConfig("https://example.invalid/v1", "test-model", "test-key")
+        )
+        with self.assertRaises(ModelError):
+            client.reply([{"role": "user", "content": "Oi"}])
+
+
+if __name__ == "__main__":
+    unittest.main()
