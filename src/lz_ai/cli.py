@@ -13,6 +13,14 @@ from lz_ai.model import ModelConfig, ModelError, OpenAICompatibleModel
 from lz_ai.workspace import Workspace
 
 
+def _safe_terminal_text(value: str) -> str:
+    """Remove controles que poderiam manipular a saída do terminal."""
+    return "".join(
+        char for char in value
+        if char in "\n\t" or (ord(char) >= 32 and ord(char) != 127)
+    )
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="lz-ai",
@@ -44,11 +52,13 @@ def build_parser() -> argparse.ArgumentParser:
 
 def confirm_file_edit(path: str, diff: str) -> bool:
     """Mostra a prévia integral e exige aprovação explícita antes de salvar."""
+    safe_path = _safe_terminal_text(path)
+    safe_diff = _safe_terminal_text(diff)
     print(f"\n{'=' * 72}")
-    print(f"PRÉVIA DE ALTERAÇÃO: {path}")
+    print(f"PRÉVIA DE ALTERAÇÃO: {safe_path}")
     print("Confira o diff abaixo. Nada foi salvo ainda.")
     print("-" * 72)
-    print(diff, end="" if diff.endswith("\n") else "\n")
+    print(safe_diff, end="" if safe_diff.endswith("\n") else "\n")
     print("-" * 72)
     answer = input("Aplicar esta alteração? Digite S para confirmar [s/N]: ")
     return answer.strip().lower() in {"s", "sim"}
@@ -116,7 +126,7 @@ def run_chat(workspace: Path, *, agent_mode: bool = False) -> int:
             print(f"Erro na conexão: {exc}")
             continue
         messages.append({"role": "assistant", "content": answer})
-        print(f"\nLZ AI: {answer}")
+        print(f"\nLZ AI: {_safe_terminal_text(answer)}")
 
 
 def main() -> int:
