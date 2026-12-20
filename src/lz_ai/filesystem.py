@@ -31,10 +31,12 @@ def _is_credential_path(relative: Path) -> bool:
         ".netrc", "credentials", "credentials.json", "secrets", "secrets.json",
         "id_rsa", "id_ed25519", "id_ecdsa", "id_dsa",
     }
+    protected_directories = {"credentials", "secrets", "private", "keys"}
     return (
-        filename in protected_names
+        any(part in protected_directories for part in parts[:-1])
+        or filename in protected_names
         or filename.startswith(("id_rsa.", "id_ed25519.", "id_ecdsa.", "id_dsa."))
-        or filename.endswith((".pem", ".key", ".p12", ".pfx", ".p8", ".jks"))
+        or filename.endswith((".env", ".pem", ".key", ".p12", ".pfx", ".p8", ".jks"))
     )
 
 
