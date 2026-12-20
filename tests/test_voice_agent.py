@@ -17,7 +17,8 @@ class VoiceAgentApprovalCommandTests(unittest.TestCase):
 
 
     def test_terminal_output_removes_control_and_format_characters(self):
-        self.assertEqual(_safe_text("ok\\x1b[31m\\u200b\\npróximo"), "ok[31m\\npróximo")
+        sample = "ok" + chr(27) + "[31m" + chr(0x200b) + "\npróximo"
+        self.assertEqual(_safe_text(sample), "ok[31m\npróximo")
 
 
 if __name__ == "__main__":
