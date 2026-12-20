@@ -60,8 +60,8 @@ def detect_host(*, system: str | None = None, windows_build: int | None = None) 
 
 def _decode_wsl_output(raw: bytes | str) -> str:
     if isinstance(raw, str):
-        return raw.replace("\\x00", "")
-    if raw.startswith((b"\\xff\\xfe", b"\\xfe\\xff")) or b"\\x00" in raw:
+        return raw.replace("\x00", "")
+    if raw.startswith((b"\xff\xfe", b"\xfe\xff")) or b"\x00" in raw:
         try:
             return raw.decode("utf-16")
         except UnicodeError:
@@ -75,7 +75,7 @@ def parse_wsl_verbose_output(output: bytes | str) -> tuple[WslDistribution, ...]
     found: list[WslDistribution] = []
     for line in text.splitlines():
         cleaned = line.strip().lstrip("*").strip()
-        match = re.match(r"^(.+?)\\s+\\S+\\s+([12])$", cleaned)
+        match = re.match(r"^(.+?)\s+\S+\s+([12])$", cleaned)
         if not match:
             continue
         name = match.group(1).strip()
@@ -84,7 +84,12 @@ def parse_wsl_verbose_output(output: bytes | str) -> tuple[WslDistribution, ...]
     return tuple(found)
 
 
-def detect_wsl(*, system: str | None = None, which: Callable[[str], str | None] = shutil.which, run: Callable[..., subprocess.CompletedProcess] = subprocess.run) -> WslInfo:
+def detect_wsl(
+    *,
+    system: str | None = None,
+    which: Callable[[str], str | None] = shutil.which,
+    run: Callable[..., subprocess.CompletedProcess] = subprocess.run,
+) -> WslInfo:
     """Consulta distribuições WSL sem shell, instalação ou alteração de estado."""
     if (system or platform.system()) != "Windows":
         return WslInfo(executable=None, distributions=(), error="WSL só pode ser consultado no Windows.")
@@ -94,12 +99,20 @@ def detect_wsl(*, system: str | None = None, which: Callable[[str], str | None] 
     try:
         result = run(
             [executable, "--list", "--verbose"],
-            stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-            timeout=5, check=False, shell=False,
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            timeout=5,
+            check=False,
+            shell=False,
         )
     except (OSError, subprocess.TimeoutExpired) as exc:
         return WslInfo(executable=executable, distributions=(), error=f"Falha ao consultar WSL: {exc}")
     if result.returncode != 0:
         error_text = _decode_wsl_output(result.stderr).strip()
-        return WslInfo(executable=executable, distributions=(), error=error_text or f"WSL retornou código {result.returncode}.")
+        return WslInfo(
+            executable=executable,
+            distributions=(),
+            error=error_text or f"WSL retornou código {result.returncode}.",
+        )
     return WslInfo(executable=executable, distributions=parse_wsl_verbose_output(result.stdout))
