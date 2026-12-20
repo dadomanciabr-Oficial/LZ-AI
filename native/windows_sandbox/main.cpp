@@ -178,10 +178,11 @@ int wmain() {
     Handle thread(process_info.hThread);
     Handle token;
 
-    // Em qualquer falha após CreateProcess, encerra e espera o processo antes
-    // de fechar handles e remover o perfil AppContainer.
+    // Antes da associação, o processo ainda não pertence ao Job Object.
+    // Só use TerminateJobObject depois de AssignProcessToJobObject ter sucesso.
+    bool process_in_job = false;
     auto stop_process_and_cleanup = [&](DWORD exit_code) {
-        if (job) {
+        if (process_in_job) {
             TerminateJobObject(job.get(), exit_code);
         } else {
             TerminateProcess(process.get(), exit_code);
@@ -222,6 +223,7 @@ int wmain() {
         stop_process_and_cleanup(1);
         return 1;
     }
+    process_in_job = true;
 
     std::wcout << L"Token AppContainer confirmado. Processo suspenso associado ao Job Object.\n";
     if (ResumeThread(thread.get()) == static_cast<DWORD>(-1)) {
