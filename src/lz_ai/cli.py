@@ -9,11 +9,13 @@ from typing import Any
 
 from lz_ai import __version__
 from lz_ai.agent import WorkspaceAgent
+from lz_ai.audio import LocalVoiceIO, VoiceAudioError
 from lz_ai.filesystem import WorkspaceFiles
 from lz_ai.model import ModelConfig, ModelError, OpenAICompatibleModel
 from lz_ai.platforms import detect_host, detect_wsl
-from lz_ai.workspace import Workspace
 from lz_ai.sandbox import SandboxRunner
+from lz_ai.voice import VoiceState, VoiceStateMachine
+from lz_ai.workspace import Workspace
 
 
 def _safe_terminal_text(value: str) -> str:
@@ -35,26 +37,23 @@ def build_parser() -> argparse.ArgumentParser:
         default=Path.cwd(),
         help="Pasta de projeto que será usada como workspace (padrão: pasta atual).",
     )
-    parser.add_argument(
-        "--chat",
-        action="store_true",
-        help="Inicia uma conversa de texto com o modelo configurado.",
-    )
+    parser.add_argument("--chat", action="store_true", help="Inicia uma conversa de texto.")
     parser.add_argument(
         "--agent",
         action="store_true",
         help="Inicia o agente de projeto com leitura e edições mediante confirmação.",
     )
     parser.add_argument(
+        "--voice",
+        action="store_true",
+        help="Ativa conversa por voz local (requer Whisper.cpp, Piper e extra de áudio).",
+    )
+    parser.add_argument(
         "--doctor",
         action="store_true",
         help="Mostra diagnóstico do Windows 11 e do WSL sem alterar o sistema.",
     )
-    parser.add_argument(
-        "--version",
-        action="version",
-        version=f"%(prog)s {__version__}",
-    )
+    parser.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
     return parser
 
 
@@ -82,6 +81,7 @@ def confirm_command(command: list[str], workspace: Path) -> bool:
     print("O comando será executado sem shell, dentro do workspace.")
     answer = input("Executar? Digite S para confirmar [s/N]: ")
     return answer.strip().lower() in {"s", "sim"}
+
 
 def run_diagnostics() -> int:
     """Mostra o host e a disponibilidade do WSL sem instalar componentes."""
@@ -111,7 +111,9 @@ def run_diagnostics() -> int:
     return 0
 
 
-def run_chat(workspace: Path, *, agent_mode: bool = False) -> int:
+def run_chat(
+    workspace: Path, *, agent_mode: bool = False, voice_mode: bool = False
+) -> int:
     try:
         config = ModelConfig.from_env()
         model = OpenAICompatibleModel(config)
@@ -124,7 +126,8 @@ def run_chat(workspace: Path, *, agent_mode: bool = False) -> int:
             )
             if agent_mode else None
         )
-    except (ModelError, ValueError) as exc:
+        voice_io = LocalVoiceIO.from_env() if voice_mode else None
+    except (ModelError, VoiceAudioError, ValueError) as exc:
         print(f"Configuração da LZ AI: {exc}")
         return 2
 
@@ -145,7 +148,7 @@ def run_chat(workspace: Path, *, agent_mode: bool = False) -> int:
         print(f"LZ AI conectada ao modelo {config.model}.")
         print(f"Workspace autorizado: {workspace}")
         print("Modo agente: leitura e edição com diff + confirmação.")
-        print("Execução de comandos protegida permanece bloqueada até existir backend de sandbox validado. Não controla mouse/teclado. Digite /sair para sair.")
+        print("Execução de comandos permanece bloqueada sem sandbox validado.")
     else:
         system_content = (
             "Você é a LZ AI, assistente pessoal de desenvolvimento de software. "
@@ -153,9 +156,49 @@ def run_chat(workspace: Path, *, agent_mode: bool = False) -> int:
             f"A pasta de trabalho selecionada é: {workspace}"
         )
         print(f"LZ AI conectada ao modelo {config.model}.")
-        print("Modo conversa. Nenhum arquivo será acessado. Digite /sair para sair.")
+        print("Modo conversa. Nenhum arquivo será acessado.")
 
     messages: list[dict[str, Any]] = [{"role": "system", "content": system_content}]
+    if voice_io is not None:
+        print("Voz local ativada: áudio processado no PC; nenhum áudio será enviado à rede.")
+        print("Esta versão escuta um turno e responde; interrupção durante a fala virá depois.")
+        state = VoiceStateMachine()
+        while True:
+            try:
+                state.transition(VoiceState.LISTENING)
+                transcript = voice_io.listen_and_transcribe().strip()
+                if not transcript:
+                    continue
+                print(f"\nVocê: {_safe_terminal_text(transcript)}")
+                if transcript.casefold().strip(" .!?") in {
+                    "sair", "encerrar conversa", "desligar voz"
+                }:
+                    print("Até mais!")
+                    return 0
+                messages.append({"role": "user", "content": transcript})
+                state.transition(VoiceState.THINKING)
+                answer = agent.run(messages) if agent else model.reply(messages)
+                messages.append({"role": "assistant", "content": answer})
+                print(f"\nLZ AI: {_safe_terminal_text(answer)}")
+                state.transition(VoiceState.SPEAKING)
+                voice_io.speak(answer)
+                state.transition(VoiceState.LISTENING)
+            except (EOFError, KeyboardInterrupt):
+                print("\nAté mais!")
+                return 0
+            except (ModelError, VoiceAudioError) as exc:
+                if messages and messages[-1].get("role") == "user":
+                    messages.pop()
+                print(f"Erro no modo de voz: {exc}")
+                try:
+                    state.transition(VoiceState.ERROR)
+                    state.transition(VoiceState.IDLE)
+                except Exception:
+                    state.state = VoiceState.IDLE
+                if isinstance(exc, VoiceAudioError):
+                    return 2
+        # O loop de voz só termina por comando explícito ou interrupção.
+    print("Digite /sair para sair.")
     while True:
         try:
             prompt = input("\nVocê: ").strip()
@@ -167,7 +210,6 @@ def run_chat(workspace: Path, *, agent_mode: bool = False) -> int:
             return 0
         if not prompt:
             continue
-
         messages.append({"role": "user", "content": prompt})
         try:
             answer = agent.run(messages) if agent else model.reply(messages)
@@ -182,8 +224,8 @@ def run_chat(workspace: Path, *, agent_mode: bool = False) -> int:
 def main() -> int:
     args = build_parser().parse_args()
     if args.doctor:
-        if args.chat or args.agent:
-            print("Use --doctor separadamente de --chat e --agent.")
+        if args.chat or args.agent or args.voice:
+            print("Use --doctor separadamente de --chat, --agent e --voice.")
             return 2
         return run_diagnostics()
     workspace = args.workspace.expanduser().resolve()
@@ -193,13 +235,18 @@ def main() -> int:
     if args.chat and args.agent:
         print("Escolha apenas um modo: --chat ou --agent.")
         return 2
+    if args.voice and not (args.chat or args.agent):
+        print("Use --voice junto com --chat ou --agent.")
+        return 2
     if args.chat or args.agent:
-        return run_chat(workspace, agent_mode=args.agent)
+        return run_chat(
+            workspace, agent_mode=args.agent, voice_mode=args.voice
+        )
 
     print("LZ AI — fundação inicial")
     print(f"Versão: {__version__}")
     print(f"Workspace selecionado: {workspace}")
-    print("Use --chat ou --agent para iniciar.")
+    print("Use --chat, --agent ou --voice junto com um desses modos.")
     return 0
 
 
