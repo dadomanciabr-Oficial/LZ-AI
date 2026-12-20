@@ -100,7 +100,7 @@ class SandboxRunner:
         if not isinstance(command, (list, tuple)) or not command:
             raise ValueError("O comando precisa ser uma lista de argumentos.")
         if len(command) > 64 or any(
-            not isinstance(part, str) or not part or "\\x00" in part or len(part) > 2000
+            not isinstance(part, str) or not part or "\x00" in part or len(part) > 2000
             for part in command
         ):
             raise ValueError("Argumentos inválidos ou excessivamente longos.")
