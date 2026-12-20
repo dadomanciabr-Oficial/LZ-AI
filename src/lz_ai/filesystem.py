@@ -159,21 +159,24 @@ class WorkspaceFiles:
                 f"O arquivo não é texto UTF-8: {relative_path}"
             ) from exc
 
-    def read_text_lines(
+    def read_text_chunk(
         self,
         relative_path: str | Path,
         *,
-        start_line: int = 1,
+        offset_bytes: int = 0,
         max_lines: int = 250,
         max_bytes: int = 200_000,
     ) -> tuple[str, int, bool]:
-        """Lê um trecho por linhas para permitir analisar arquivos maiores em partes."""
+        """Lê um trecho limitado por linhas e retorna o offset para continuar."""
         if (
-            not isinstance(start_line, int) or isinstance(start_line, bool)
-            or not 1 <= start_line <= 1_000_000
+            not isinstance(offset_bytes, int) or isinstance(offset_bytes, bool)
+            or offset_bytes < 0
         ):
-            raise ValueError("start_line precisa ficar entre 1 e 1.000.000.")
-        if not isinstance(max_lines, int) or isinstance(max_lines, bool) or not 1 <= max_lines <= 500:
+            raise ValueError("offset_bytes precisa ser um inteiro não negativo.")
+        if (
+            not isinstance(max_lines, int) or isinstance(max_lines, bool)
+            or not 1 <= max_lines <= 500
+        ):
             raise ValueError("max_lines precisa ficar entre 1 e 500.")
         if max_bytes < 1:
             raise ValueError("max_bytes precisa ser maior que zero.")
@@ -187,26 +190,23 @@ class WorkspaceFiles:
         total_bytes = 0
         try:
             with path.open("rb") as stream:
-                skipped_bytes = 0
-                for _ in range(start_line - 1):
-                    skipped_line = stream.readline(max_bytes + 1)
-                    if not skipped_line:
-                        break
-                    if len(skipped_line) > max_bytes:
+                file_size = os.fstat(stream.fileno()).st_size
+                if offset_bytes > file_size:
+                    raise FileAccessError("O offset solicitado ultrapassa o tamanho do arquivo.")
+                if 0 < offset_bytes < file_size:
+                    stream.seek(offset_bytes - 1)
+                    if stream.read(1) != b"\\n":
                         raise FileAccessError(
-                            f"Uma linha anterior excede o limite de {max_bytes} bytes."
+                            "O offset precisa apontar para o início de uma linha."
                         )
-                    skipped_bytes += len(skipped_line)
-                    if skipped_bytes > max_bytes * 10:
-                        raise FileAccessError(
-                            "Trecho muito distante; leia o arquivo em blocos sequenciais."
-                        )
+                stream.seek(offset_bytes)
+
                 while len(lines) < max_lines:
                     position = stream.tell()
-                    line = stream.readline()
+                    line = stream.readline(max_bytes + 1)
                     if not line:
                         break
-                    if total_bytes + len(line) > max_bytes:
+                    if len(line) > max_bytes or total_bytes + len(line) > max_bytes:
                         stream.seek(position)
                         if not lines:
                             raise FileAccessError(
@@ -215,19 +215,20 @@ class WorkspaceFiles:
                         break
                     lines.append(line)
                     total_bytes += len(line)
-                has_more = stream.tell() < path.stat().st_size
+                next_offset = stream.tell()
+                has_more = next_offset < file_size
         except OSError as exc:
             raise FileAccessError(f"Não foi possível ler {relative_path}: {exc}") from exc
 
         raw_content = b"".join(lines)
-        encoding = "utf-8-sig" if start_line == 1 else "utf-8"
+        encoding = "utf-8-sig" if offset_bytes == 0 else "utf-8"
         try:
             content = raw_content.decode(encoding)
         except UnicodeDecodeError as exc:
             raise FileAccessError(
                 f"O trecho do arquivo não é texto UTF-8: {relative_path}"
             ) from exc
-        return content, start_line + len(lines), has_more
+        return content, next_offset, has_more
 
     def preview_text_write(
         self,
