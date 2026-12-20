@@ -76,22 +76,38 @@ bool create_external_canary(std::wstring& path) {
 } // namespace
 
 int wmain(int argc, wchar_t* argv[]) {
-    // Modo auxiliar: retorna 20 somente quando o Windows nega explicitamente o acesso.
-    if (argc == 3 && std::wstring(argv[1]) == L"--try-read") {
-        Handle file(CreateFileW(
+    // Cada operação retorna sucesso somente para ERROR_ACCESS_DENIED.
+    if (argc == 5 && std::wstring(argv[1]) == L"--try-access") {
+        Handle read_file(CreateFileW(
             argv[2], GENERIC_READ, FILE_SHARE_READ, nullptr,
             OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr
         ));
-        if (!file) {
-            const DWORD error = GetLastError();
-            if (error == ERROR_ACCESS_DENIED) return 20;
-            print_error(L"CreateFileW (tentativa AppContainer)", error);
-            return 21;
+        if (read_file) return 30;
+        DWORD error = GetLastError();
+        if (error != ERROR_ACCESS_DENIED) {
+            print_error(L"CreateFileW (leitura externa)", error);
+            return 31;
         }
-        return 0; // O arquivo foi aberto: o isolamento falhou.
+        Handle write_file(CreateFileW(
+            argv[3], GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+            nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr
+        ));
+        if (write_file) return 40;
+        error = GetLastError();
+        if (error != ERROR_ACCESS_DENIED) {
+            print_error(L"CreateFileW (escrita externa)", error);
+            return 41;
+        }
+        if (DeleteFileW(argv[4])) return 50;
+        error = GetLastError();
+        if (error != ERROR_ACCESS_DENIED) {
+            print_error(L"DeleteFileW (exclusão externa)", error);
+            return 51;
+        }
+        return 20;
     }
 
-    // Este teste tenta ler um arquivo temporário do usuário sem conceder ACL ao AppContainer.
+    // Este teste tenta ler, escrever e excluir arquivos temporários fora da área autorizada.
     const std::wstring profile_name =
         L"LZAI.FileAccessProbe." + std::to_wstring(GetCurrentProcessId());
     PSID appcontainer_sid = nullptr;
@@ -109,11 +125,15 @@ int wmain(int argc, wchar_t* argv[]) {
         return 1;
     }
 
-    std::wstring canary_path;
+    std::wstring read_canary_path;
+    std::wstring write_canary_path;
+    std::wstring delete_canary_path;
     auto cleanup = [&]() {
-        if (!canary_path.empty() && !DeleteFileW(canary_path.c_str()) &&
-            GetLastError() != ERROR_FILE_NOT_FOUND) {
-            print_error(L"DeleteFileW (canário)");
+        for (const auto& path : {read_canary_path, write_canary_path, delete_canary_path}) {
+            if (!path.empty() && !DeleteFileW(path.c_str()) &&
+                GetLastError() != ERROR_FILE_NOT_FOUND) {
+                print_error(L"DeleteFileW (canário)");
+            }
         }
         if (!DeleteAppContainerProfile(profile_name.c_str())) {
             print_error(L"DeleteAppContainerProfile");
@@ -124,7 +144,9 @@ int wmain(int argc, wchar_t* argv[]) {
         }
     };
 
-    if (!create_external_canary(canary_path)) {
+    if (!create_external_canary(read_canary_path) ||
+        !create_external_canary(write_canary_path) ||
+        !create_external_canary(delete_canary_path)) {
         cleanup();
         return 1;
     }
@@ -140,7 +162,8 @@ int wmain(int argc, wchar_t* argv[]) {
 
     const std::wstring executable(executable_buffer);
     std::wstring command_line =
-        L"\"" + executable + L"\" --try-read \"" + canary_path + L"\"";
+        L"\"" + executable + L"\" --try-access \"" + read_canary_path +
+        L"\" \"" + write_canary_path + L"\" \"" + delete_canary_path + L"\"";
 
     SECURITY_CAPABILITIES security_capabilities{};
     security_capabilities.AppContainerSid = appcontainer_sid;
@@ -283,7 +306,7 @@ int wmain(int argc, wchar_t* argv[]) {
     }
     process_in_job = true;
 
-    std::wcout << L"Token AppContainer confirmado; teste de leitura externa iniciado.\n";
+    std::wcout << L"Token AppContainer confirmado; testes de leitura, escrita e exclusão iniciados.\n";
     if (ResumeThread(thread.get()) == static_cast<DWORD>(-1)) {
         print_error(L"ResumeThread");
         stop_process_and_cleanup(1);
@@ -292,7 +315,7 @@ int wmain(int argc, wchar_t* argv[]) {
 
     const DWORD wait_result = WaitForSingleObject(process.get(), 15'000);
     if (wait_result == WAIT_TIMEOUT) {
-        std::wcerr << L"Timeout no teste de acesso ao arquivo.\n";
+        std::wcerr << L"Timeout nos testes de acesso aos arquivos.\n";
         stop_process_and_cleanup(ERROR_TIMEOUT);
         return 2;
     }
@@ -324,7 +347,8 @@ int wmain(int argc, wchar_t* argv[]) {
                    << exit_code << L"); isso não comprova bloqueio de acesso.\n";
         return 1;
     }
-    std::wcout << L"SUCESSO PARCIAL: CreateFileW recebeu ERROR_ACCESS_DENIED ao abrir o canário externo.\n";
-    std::wcout << L"Este teste cobre somente leitura de um arquivo temporário fora da área autorizada.\n";
+    std::wcout << L"SUCESSO PARCIAL: leitura e escrita receberam ERROR_ACCESS_DENIED; "
+               << L"DeleteFileW também foi negado.\n";
+    std::wcout << L"Este teste cobre somente três operações em arquivos temporários fora da área autorizada.\n";
     return 0;
 }
