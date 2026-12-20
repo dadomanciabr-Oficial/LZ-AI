@@ -4,6 +4,11 @@ import unittest
 import zipfile
 from pathlib import Path
 
+try:
+    import tkinter  # noqa: F401
+except ImportError as exc:
+    raise unittest.SkipTest("Tkinter nao esta instalado neste ambiente de testes") from exc
+
 from lz_ai.cli import build_parser
 from lz_ai.filesystem import WorkspaceFiles
 from lz_ai.gui import LZAIDesktop, export_workspace_zip
