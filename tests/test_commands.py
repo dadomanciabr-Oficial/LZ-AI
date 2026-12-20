@@ -77,6 +77,15 @@ class CommandRunnerTests(unittest.TestCase):
             self.assertEqual(popen.call_args.kwargs["cwd"], Path(folder).resolve())
             approval.assert_called_once()
 
+    def test_git_diff_disables_external_diff_and_textconv_before_approval(self):
+        with TemporaryDirectory() as folder:
+            approval = Mock(return_value=False)
+            runner = CommandRunner(folder, confirm_command=approval)
+            runner.run(["git", "diff"])
+            approved_command = approval.call_args.args[0]
+            self.assertIn("--no-ext-diff", approved_command)
+            self.assertIn("--no-textconv", approved_command)
+
     def test_rejects_executable_inside_workspace(self):
         with TemporaryDirectory() as folder:
             runner = CommandRunner(folder, confirm_command=lambda command, workspace: True)
