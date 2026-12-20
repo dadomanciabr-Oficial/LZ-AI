@@ -6,6 +6,7 @@ import queue
 import shutil
 import threading
 import uuid
+import zipfile
 from pathlib import Path
 import tkinter as tk
 from tkinter import filedialog, messagebox, simpledialog, ttk
@@ -175,6 +176,8 @@ class LZAIDesktop:
         tk.Button(actions, text="↓ Baixar arquivo", command=self._download_selected,
                   bg="#123344", fg=ACCENT, relief="flat", padx=8, pady=8).pack(fill="x", pady=3)
         tk.Button(actions, text="Abrir arquivo", command=self._open_selected,
+                  bg=PANEL_2, fg=TEXT, relief="flat", padx=8, pady=8).pack(fill="x", pady=3)
+        tk.Button(actions, text="Exportar projeto ZIP", command=self._export_project,
                   bg=PANEL_2, fg=TEXT, relief="flat", padx=8, pady=8).pack(fill="x", pady=3)
 
         self._append("system", "LZ-AI está pronta. Configure seu modelo em ⚙ Configurações e envie sua primeira tarefa.")
@@ -433,6 +436,37 @@ class LZAIDesktop:
             messagebox.showinfo("Download concluído", f"Cópia salva em:\n{destination}", parent=self.root)
         except OSError as exc:
             messagebox.showerror("Falha ao copiar arquivo", str(exc), parent=self.root)
+
+    def _export_project(self) -> None:
+        if self.files is None:
+            messagebox.showwarning("Projeto", "Nenhum workspace está disponível.", parent=self.root)
+            return
+        destination = filedialog.asksaveasfilename(
+            parent=self.root, defaultextension=".zip",
+            filetypes=[("Arquivo ZIP", "*.zip")],
+            initialfile=f"{self.workspace_path.name}-projeto.zip",
+            title="Exportar projeto completo",
+        )
+        if not destination:
+            return
+        try:
+            entries = self.files.list_files(".", recursive=True, max_entries=1000)
+            if not entries:
+                messagebox.showinfo("Projeto vazio", "Não há arquivos visíveis para exportar.", parent=self.root)
+                return
+            with zipfile.ZipFile(destination, "w", compression=zipfile.ZIP_DEFLATED) as archive:
+                for entry in entries:
+                    path = self.files._safe_path(entry.path)
+                    self.files._check_visible_path(path)
+                    if path.is_file():
+                        archive.write(path, arcname=entry.path)
+            messagebox.showinfo(
+                "Exportação concluída",
+                f"{len(entries)} arquivos exportados para:\n{destination}",
+                parent=self.root,
+            )
+        except (OSError, ValueError, zipfile.BadZipFile) as exc:
+            messagebox.showerror("Falha ao exportar projeto", str(exc), parent=self.root)
 
     def _close(self) -> None:
         if self.broker:
