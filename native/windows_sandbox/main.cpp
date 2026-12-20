@@ -157,7 +157,182 @@ bool create_external_canary(std::wstring& path) {
 
 } // namespace
 
+
+int run_job_helper(int argc, wchar_t* argv[]) {
+    if (argc == 2 && std::wstring(argv[1]) == L"--job-descendant") {
+        Sleep(INFINITE);
+        return 0;
+    }
+    if (argc != 3 || std::wstring(argv[1]) != L"--job-parent") return -1;
+
+    wchar_t executable[MAX_PATH] = {};
+    const DWORD executable_length = GetModuleFileNameW(nullptr, executable, MAX_PATH);
+    if (executable_length == 0 || executable_length >= MAX_PATH) {
+        print_error(L"GetModuleFileNameW (teste Job Object)");
+        return 80;
+    }
+
+    std::wstring command_line = L"\"" + std::wstring(executable) +
+        L"\" --job-descendant";
+    STARTUPINFOW startup{};
+    startup.cb = sizeof(startup);
+    PROCESS_INFORMATION descendant_info{};
+    if (!CreateProcessW(executable, command_line.data(), nullptr, nullptr, FALSE,
+                        CREATE_NO_WINDOW, nullptr, nullptr, &startup,
+                        &descendant_info)) {
+        print_error(L"CreateProcessW (processo descendente)");
+        return 81;
+    }
+    Handle descendant_process(descendant_info.hProcess);
+    Handle descendant_thread(descendant_info.hThread);
+
+    Handle marker(CreateFileW(argv[2], GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS,
+                              FILE_ATTRIBUTE_TEMPORARY, nullptr));
+    if (!marker) {
+        print_error(L"CreateFileW (PID descendente)");
+        return 82;
+    }
+    const DWORD descendant_pid = descendant_info.dwProcessId;
+    DWORD written = 0;
+    if (!WriteFile(marker.get(), &descendant_pid, sizeof(descendant_pid),
+                   &written, nullptr) || written != sizeof(descendant_pid)) {
+        print_error(L"WriteFile (PID descendente)");
+        return 83;
+    }
+    marker = Handle{};
+    const DWORD wait_result = WaitForSingleObject(descendant_process.get(), INFINITE);
+    if (wait_result != WAIT_OBJECT_0) {
+        print_error(L"WaitForSingleObject (processo descendente)");
+        return 84;
+    }
+    return 0;
+}
+
+bool run_job_object_descendant_test() {
+    wchar_t temp_directory[MAX_PATH] = {};
+    const DWORD directory_length = GetTempPathW(MAX_PATH, temp_directory);
+    if (directory_length == 0 || directory_length >= MAX_PATH) {
+        print_error(L"GetTempPathW (teste Job Object)");
+        return false;
+    }
+    wchar_t marker_path[MAX_PATH] = {};
+    if (!GetTempFileNameW(temp_directory, L"LZJ", 0, marker_path)) {
+        print_error(L"GetTempFileNameW (teste Job Object)");
+        return false;
+    }
+    if (!DeleteFileW(marker_path)) {
+        print_error(L"DeleteFileW (marcador Job Object)");
+        return false;
+    }
+
+    wchar_t executable[MAX_PATH] = {};
+    const DWORD executable_length = GetModuleFileNameW(nullptr, executable, MAX_PATH);
+    if (executable_length == 0 || executable_length >= MAX_PATH) {
+        print_error(L"GetModuleFileNameW (teste Job Object)");
+        DeleteFileW(marker_path);
+        return false;
+    }
+
+    std::wstring command_line = L"\"" + std::wstring(executable) +
+        L"\" --job-parent \"" + marker_path + L"\"";
+    STARTUPINFOW startup{};
+    startup.cb = sizeof(startup);
+    PROCESS_INFORMATION parent_info{};
+    if (!CreateProcessW(executable, command_line.data(), nullptr, nullptr, FALSE,
+                        CREATE_SUSPENDED | CREATE_NO_WINDOW, nullptr, nullptr,
+                        &startup, &parent_info)) {
+        print_error(L"CreateProcessW (pai do teste Job Object)");
+        DeleteFileW(marker_path);
+        return false;
+    }
+    Handle parent_process(parent_info.hProcess);
+    Handle parent_thread(parent_info.hThread);
+    Handle job(CreateJobObjectW(nullptr, nullptr));
+    if (!job) {
+        print_error(L"CreateJobObjectW (teste descendentes)");
+        TerminateProcess(parent_process.get(), 1);
+        WaitForSingleObject(parent_process.get(), 5000);
+        DeleteFileW(marker_path);
+        return false;
+    }
+
+    JOBOBJECT_EXTENDED_LIMIT_INFORMATION limits{};
+    limits.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
+    if (!SetInformationJobObject(job.get(), JobObjectExtendedLimitInformation,
+                                 &limits, sizeof(limits)) ||
+        !AssignProcessToJobObject(job.get(), parent_process.get())) {
+        print_error(L"Configuração do Job Object (teste descendentes)");
+        TerminateProcess(parent_process.get(), 1);
+        WaitForSingleObject(parent_process.get(), 5000);
+        DeleteFileW(marker_path);
+        return false;
+    }
+    if (ResumeThread(parent_thread.get()) == static_cast<DWORD>(-1)) {
+        print_error(L"ResumeThread (pai do teste Job Object)");
+        TerminateJobObject(job.get(), 1);
+        WaitForSingleObject(parent_process.get(), 5000);
+        DeleteFileW(marker_path);
+        return false;
+    }
+
+    DWORD descendant_pid = 0;
+    bool marker_read = false;
+    for (int attempt = 0; attempt < 100; ++attempt) {
+        Handle marker(CreateFileW(marker_path, GENERIC_READ, FILE_SHARE_READ,
+                                   nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr));
+        if (marker) {
+            DWORD bytes_read = 0;
+            marker_read = ReadFile(marker.get(), &descendant_pid,
+                                   sizeof(descendant_pid), &bytes_read, nullptr) &&
+                          bytes_read == sizeof(descendant_pid);
+            if (marker_read) break;
+        }
+        if (WaitForSingleObject(parent_process.get(), 0) == WAIT_OBJECT_0) break;
+        Sleep(50);
+    }
+    if (!marker_read || descendant_pid == 0) {
+        std::wcerr << L"Falha: o processo auxiliar não iniciou o descendente.\n";
+        TerminateJobObject(job.get(), 1);
+        WaitForSingleObject(parent_process.get(), 5000);
+        DeleteFileW(marker_path);
+        return false;
+    }
+
+    Handle descendant_process(OpenProcess(SYNCHRONIZE | PROCESS_QUERY_LIMITED_INFORMATION,
+                                          FALSE, descendant_pid));
+    if (!descendant_process) {
+        print_error(L"OpenProcess (verificação do descendente)");
+        TerminateJobObject(job.get(), 1);
+        WaitForSingleObject(parent_process.get(), 5000);
+        DeleteFileW(marker_path);
+        return false;
+    }
+
+    if (!TerminateJobObject(job.get(), 0xD1)) {
+        print_error(L"TerminateJobObject (teste descendentes)");
+        TerminateProcess(parent_process.get(), 1);
+        WaitForSingleObject(parent_process.get(), 5000);
+        DeleteFileW(marker_path);
+        return false;
+    }
+    const DWORD parent_wait = WaitForSingleObject(parent_process.get(), 5000);
+    const DWORD descendant_wait = WaitForSingleObject(descendant_process.get(), 5000);
+    DeleteFileW(marker_path);
+    if (parent_wait != WAIT_OBJECT_0 || descendant_wait != WAIT_OBJECT_0) {
+        std::wcerr << L"Falha: Job Object não encerrou pai e descendente dentro do limite.\n";
+        return false;
+    }
+
+    std::wcout << L"Job Object encerrou o processo auxiliar e seu descendente.\n";
+    return true;
+}
+
 int wmain(int argc, wchar_t* argv[]) {
+    const int helper_result = run_job_helper(argc, argv);
+    if (helper_result >= 0) return helper_result;
+
+    if (!run_job_object_descendant_test()) return 85;
+
     // O filho precisa usar o workspace autorizado e ser bloqueado fora dele.
     if (argc == 8 && std::wstring(argv[1]) == L"--try-access") {
         wchar_t current_directory[MAX_PATH] = {};
