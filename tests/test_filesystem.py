@@ -55,6 +55,19 @@ class WorkspaceFilesTests(unittest.TestCase):
             files = WorkspaceFiles(Workspace(folder))
             self.assertEqual(len(files.list_files(max_entries=3)), 3)
 
+    def test_never_lists_or_reads_common_credential_files(self) -> None:
+        with TemporaryDirectory() as folder:
+            Path(folder, "README.md").write_text("safe", encoding="utf-8")
+            Path(folder, "id_rsa").write_text("private key", encoding="utf-8")
+            Path(folder, ".env").write_text("API_KEY=secret", encoding="utf-8")
+            files = WorkspaceFiles(Workspace(folder))
+            listed = [entry.path for entry in files.list_files()]
+            self.assertEqual(listed, ["README.md"])
+            with self.assertRaises(FileAccessError):
+                files.read_text("id_rsa")
+            with self.assertRaises(FileAccessError):
+                files.read_text(".env")
+
 
 if __name__ == "__main__":
     unittest.main()
