@@ -32,7 +32,8 @@ _ALLOWED_TRANSITIONS: dict[VoiceState, set[VoiceState]] = {
         VoiceState.ERROR,
     },
     VoiceState.SPEAKING: {
-        VoiceState.LISTENING, VoiceState.INTERRUPTED, VoiceState.ERROR,
+        VoiceState.THINKING, VoiceState.LISTENING,
+        VoiceState.INTERRUPTED, VoiceState.ERROR,
     },
     VoiceState.INTERRUPTED: {VoiceState.LISTENING, VoiceState.THINKING, VoiceState.IDLE},
     VoiceState.ERROR: {VoiceState.IDLE},
@@ -128,3 +129,30 @@ def split_speech_chunks(text: str, max_chars: int = 220) -> list[str]:
     if current:
         chunks.append(current)
     return chunks
+
+
+def take_ready_speech_chunks(text: str, max_chars: int = 220) -> tuple[list[str], str]:
+    """Retira frases completas (ou blocos longos) e preserva o fragmento incompleto."""
+    if max_chars < 1:
+        raise ValueError("max_chars precisa ser maior que zero.")
+    remainder = " ".join(text.split())
+    ready: list[str] = []
+
+    while remainder:
+        boundary = _SENTENCE_BOUNDARY.search(remainder)
+        if boundary:
+            sentence = remainder[:boundary.start()].strip()
+            if sentence:
+                ready.extend(split_speech_chunks(sentence, max_chars))
+            remainder = remainder[boundary.end():].lstrip()
+            continue
+
+        if len(remainder) > max_chars:
+            cut = remainder.rfind(" ", 0, max_chars + 1)
+            if cut > 0:
+                ready.append(remainder[:cut].strip())
+                remainder = remainder[cut + 1:].lstrip()
+                continue
+        break
+
+    return ready, remainder
