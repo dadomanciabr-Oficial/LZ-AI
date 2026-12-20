@@ -57,6 +57,55 @@ class VoiceAudioWorkerTests(unittest.TestCase):
         finally:
             worker.close()
 
+    def test_speaks_long_answers_in_sentence_chunks(self):
+        class RecordingVoiceIO(FakeVoiceIO):
+            def __init__(self):
+                super().__init__()
+                self.spoken = []
+
+            def speak(self, text):
+                self.spoken.append(text)
+                return None
+
+        voice_io = RecordingVoiceIO()
+        worker = _VoiceAudioWorker(voice_io)
+        worker.start()
+        try:
+            worker.speak("Primeira frase. Segunda frase! Terceira frase?")
+            deadline = time.monotonic() + 2
+            while len(voice_io.spoken) < 3 and time.monotonic() < deadline:
+                time.sleep(0.01)
+            self.assertEqual(
+                voice_io.spoken,
+                ["Primeira frase.", "Segunda frase!", "Terceira frase?"],
+            )
+            self.assertEqual(worker.events.get(timeout=1), ("spoken", None))
+            self.assertFalse(voice_io.overlap)
+        finally:
+            worker.close()
+
+    def test_stops_remaining_chunks_after_barge_in(self):
+        class InterruptingVoiceIO(FakeVoiceIO):
+            def __init__(self):
+                super().__init__()
+                self.spoken = []
+
+            def speak(self, text):
+                self.spoken.append(text)
+                return "pode parar" if len(self.spoken) == 1 else None
+
+        voice_io = InterruptingVoiceIO()
+        worker = _VoiceAudioWorker(voice_io)
+        worker.start()
+        try:
+            worker.speak("Primeira frase. Segunda frase. Terceira frase.")
+            self.assertEqual(
+                worker.events.get(timeout=1), ("spoken", "pode parar")
+            )
+            self.assertEqual(voice_io.spoken, ["Primeira frase."])
+        finally:
+            worker.close()
+
     def test_audio_error_is_reported_to_coordinator(self):
         class BrokenVoiceIO:
             def listen_and_transcribe(self, *, timeout_seconds, announce):
