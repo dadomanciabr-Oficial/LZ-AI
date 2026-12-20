@@ -5,7 +5,8 @@ from pathlib import Path
 import unittest
 from unittest.mock import patch
 
-from lz_ai.approval import ForegroundApprovalBroker\nfrom lz_ai.cli import (
+from lz_ai.approval import ForegroundApprovalBroker
+from lz_ai.cli import (
     build_parser, confirm_command, confirm_file_edit,
     run_agent_with_foreground_approval, run_diagnostics, run_voice_diagnostics,
 )
