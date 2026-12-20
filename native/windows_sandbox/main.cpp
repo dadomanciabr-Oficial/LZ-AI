@@ -235,8 +235,9 @@ int wmain(int argc, wchar_t* argv[]) {
             if (select_result == 0) {
                 closesocket(probe);
                 WSACleanup();
-                std::wcerr << L"Timeout na tentativa TCP; bloqueio não comprovado.\n";
-                return 72;
+                std::wcout << L"A conexão TCP não foi estabelecida no limite de 2 segundos; "
+                           << L"o processo pai verificará se o listener recebeu conexão.\n";
+                return 20;
             }
             if (select_result == SOCKET_ERROR) {
                 connect_error = WSAGetLastError();
@@ -534,6 +535,27 @@ int wmain(int argc, wchar_t* argv[]) {
         return 1;
     }
 
+    // Confirma que o listener local realmente aceita conexões antes do teste isolado.
+    SOCKET self_test = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
+    if (self_test == INVALID_SOCKET ||
+        connect(self_test, reinterpret_cast<const sockaddr*>(&listener_address),
+                sizeof(listener_address)) == SOCKET_ERROR) {
+        std::wcerr << L"Pré-teste do listener TCP falhou; teste de rede inválido. Código Winsock: "
+                   << WSAGetLastError() << L"\n";
+        if (self_test != INVALID_SOCKET) closesocket(self_test);
+        stop_process_and_cleanup(1);
+        return 1;
+    }
+    SOCKET accepted_self_test = accept(loopback_listener, nullptr, nullptr);
+    closesocket(self_test);
+    if (accepted_self_test == INVALID_SOCKET) {
+        std::wcerr << L"Listener não aceitou a conexão de pré-teste; teste inválido. Código Winsock: "
+                   << WSAGetLastError() << L"\n";
+        stop_process_and_cleanup(1);
+        return 1;
+    }
+    closesocket(accepted_self_test);
+
     const DWORD wait_result = WaitForSingleObject(process.get(), 15'000);
     if (wait_result == WAIT_TIMEOUT) {
         std::wcerr << L"Timeout nos testes de acesso aos arquivos.\n";
@@ -553,12 +575,36 @@ int wmain(int argc, wchar_t* argv[]) {
         return 1;
     }
 
+    bool loopback_connection_received = false;
+    if (exit_code == 20) {
+        fd_set readable;
+        FD_ZERO(&readable);
+        FD_SET(loopback_listener, &readable);
+        timeval observation_window{};
+        observation_window.tv_sec = 1;
+        const int listener_result = select(0, &readable, nullptr, nullptr, &observation_window);
+        if (listener_result == SOCKET_ERROR) {
+            std::wcerr << L"Falha ao verificar o listener após o teste. Código Winsock: "
+                       << WSAGetLastError() << L"\n";
+            exit_code = 73;
+        } else if (listener_result > 0) {
+            SOCKET unexpected_connection = accept(loopback_listener, nullptr, nullptr);
+            if (unexpected_connection != INVALID_SOCKET) closesocket(unexpected_connection);
+            loopback_connection_received = true;
+            exit_code = 74;
+        }
+    }
+
     token = Handle{};
     thread = Handle{};
     process = Handle{};
     job = Handle{};
     cleanup();
 
+    if (loopback_connection_received) {
+        std::wcerr << L"FALHA: o listener recebeu uma conexão do AppContainer.\n";
+        return 1;
+    }
     if (exit_code == 0) {
         std::wcerr << L"FALHA DE ISOLAMENTO: AppContainer conseguiu abrir o canário externo.\n";
         return 1;
@@ -569,8 +615,8 @@ int wmain(int argc, wchar_t* argv[]) {
         return 1;
     }
     std::wcout << L"SUCESSO PARCIAL: leitura, escrita e exclusão fora do workspace receberam "
-               << L"ERROR_ACCESS_DENIED; conexão loopback também foi bloqueada (WSAEACCES).\n";
-    std::wcout << L"Este teste cobre operações em arquivos temporários e uma conexão TCP local; "
-               << L"não comprova todas as condições de isolamento.\n";
+               << L"ERROR_ACCESS_DENIED; o listener TCP local validado não recebeu conexão do AppContainer.\n";
+    std::wcout << L"Este teste cobre operações em arquivos temporários e uma tentativa TCP IPv4 para loopback; "
+               << L"não comprova bloqueio de todos os destinos, protocolos, DNS ou IPC.\n";
     return 0;
 }
