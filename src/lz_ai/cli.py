@@ -231,7 +231,7 @@ def run_chat(
                             model, messages, voice_io, state
                         )
                         if answer:
-                            messages.append({"role": "assistant", "content": answer)
+                            messages.append({"role": "assistant", "content": answer})
                     if interruption:
                         state.transition(VoiceState.INTERRUPTED)
                         print(f"\nVocê me interrompeu: {_safe_terminal_text(interruption)}")
