@@ -52,6 +52,8 @@ class _VoiceAudioWorker:
         self.commands: queue.Queue[tuple[str, str, str | None] | None] = queue.Queue()
         self.events: queue.Queue[tuple[str, str | None, str | None]] = queue.Queue()
         self.stop_event = threading.Event()
+        self._cancelled_speech: set[str] = set()
+        self._cancel_lock = threading.Lock()
         self.thread = threading.Thread(
             target=self._run, name="lz-ai-audio-worker", daemon=True
         )
@@ -64,6 +66,8 @@ class _VoiceAudioWorker:
 
     def cancel_speech(self, task_id: str) -> int:
         """Remove respostas ainda enfileiradas de uma tarefa interrompida."""
+        with self._cancel_lock:
+            self._cancelled_speech.add(task_id)
         kept: list[tuple[str, str, str | None]] = []
         removed = 0
         while True:
@@ -94,6 +98,12 @@ class _VoiceAudioWorker:
                 return
 
             kind, payload, task_id = command
+            if kind == "speak" and task_id is not None:
+                with self._cancel_lock:
+                    cancelled = task_id in self._cancelled_speech
+                if cancelled:
+                    self.events.put(("discarded", None, task_id))
+                    continue
             try:
                 if kind == "speak":
                     interruption = None
@@ -101,6 +111,9 @@ class _VoiceAudioWorker:
                         interruption = self.voice_io.speak(chunk)
                         if interruption:
                             break
+                    if interruption and task_id is not None:
+                        with self._cancel_lock:
+                            self._cancelled_speech.add(task_id)
                     self.events.put(("spoken", interruption, task_id))
                 else:
                     transcript = self.voice_io.listen_and_transcribe(
@@ -116,6 +129,8 @@ class _VoiceAudioWorker:
         self.stop_event.set()
         self.commands.put(None)
         self.thread.join(timeout=0.5)
+        with self._cancel_lock:
+            self._cancelled_speech.clear()
 
 
 def run_voice_agent_session(
