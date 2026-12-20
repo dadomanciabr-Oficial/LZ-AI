@@ -153,7 +153,9 @@ class WorkspaceFiles:
                 f"Arquivo excede o limite de leitura de {max_bytes} bytes."
             )
         try:
-            return content.decode("utf-8-sig")
+            decoded = content.decode("utf-8-sig")
+            # Normaliza finais de linha como a leitura de texto do Python no Windows.
+            return decoded.replace("\\r\\n", "\\n").replace("\\r", "\\n")
         except UnicodeDecodeError as exc:
             raise FileAccessError(
                 f"O arquivo não é texto UTF-8: {relative_path}"
@@ -223,7 +225,7 @@ class WorkspaceFiles:
         raw_content = b"".join(lines)
         encoding = "utf-8-sig" if offset_bytes == 0 else "utf-8"
         try:
-            content = raw_content.decode(encoding)
+            content = raw_content.decode(encoding).replace("\\r\\n", "\\n").replace("\\r", "\\n")
         except UnicodeDecodeError as exc:
             raise FileAccessError(
                 f"O trecho do arquivo não é texto UTF-8: {relative_path}"
