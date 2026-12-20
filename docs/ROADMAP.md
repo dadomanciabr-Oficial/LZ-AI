@@ -17,10 +17,12 @@
 - [ ] Adicionar streaming e persistência opcional de conversas.
 
 ## Fase 2 — Desenvolvimento assistido
-- [ ] Terminal com lista de comandos permitidos e aprovação.
-- [ ] Integração Git e criação de checkpoints.
-- [ ] Execução de testes e interpretação de logs.
-- [ ] Ciclo de correção com limite de tentativas.
+- [x] Terminal inicial com lista restrita de comandos e aprovação explícita.
+- [x] Consultas Git somente de leitura (status, diff, histórico e arquivos rastreados).
+- [x] Execução inicial de testes Python e compilação com limites de tempo e saída.
+- [ ] Criar checkpoints Git e permitir operações de escrita com confirmação.
+- [ ] Implementar ciclo de correção com limite de tentativas e revisão do diff antes de aplicar.
+- [ ] Implementar isolamento real de processos por sistema operacional antes de ampliar a execução.
 
 ## Fase 3 — Visão e interface
 - [ ] Captura de tela sob solicitação.
@@ -38,7 +40,6 @@
 - [ ] Empacotamento Linux.
 - [ ] Build e testes nativos macOS.
 
-
 ## Execução de comandos — primeira versão
 - [x] Execução sem shell e com lista de comandos predefinidos.
 - [x] Aprovação explícita no terminal para cada comando.
@@ -47,3 +48,5 @@
 - [x] Limitar a memória da captura de saída e continuar drenando o pipe para evitar bloqueio do processo.
 - [ ] Avaliar isolamento real de processos por sistema operacional (sandbox), sem confundir diretório de trabalho com isolamento.
 - [ ] Expandir comandos de build para outras linguagens após testes de segurança e compatibilidade.
+
+**Limitação atual:** o executor não é uma sandbox. Código Python executado nos testes ainda pode acessar recursos permitidos à conta do usuário. O isolamento real está sendo tratado separadamente antes de ampliar a execução.
