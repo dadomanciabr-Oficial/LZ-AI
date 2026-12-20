@@ -9,7 +9,8 @@ from lz_ai.approval import ForegroundApprovalBroker
 from lz_ai.cli import (
     build_parser, confirm_command, confirm_file_edit,
     run_agent_with_foreground_approval, run_diagnostics, run_voice_diagnostics,
-    _parse_approval_command, run_voice_setup,
+    _parse_approval_command, run_voice_setup, run_model_setup,
+    run_model_diagnostics,
 )
 
 
@@ -110,6 +111,52 @@ class VoiceDiagnosticsTests(unittest.TestCase):
         self.assertIn("sounddevice", report)
         self.assertIn("não grava, reproduz nem envia áudio", report)
 
+
+class LocalModelSetupTests(unittest.TestCase):
+    def test_model_setup_flag_is_available(self):
+        args = build_parser().parse_args(["--model-setup"])
+        self.assertTrue(args.model_setup)
+
+    def test_model_doctor_flag_is_available(self):
+        args = build_parser().parse_args(["--model-doctor"])
+        self.assertTrue(args.model_doctor)
+
+    def test_model_setup_saves_local_url_and_model(self):
+        output = StringIO()
+        with patch("lz_ai.cli.load_model_preferences", return_value={}), patch(
+            "lz_ai.cli.model_config_path", return_value=Path("model.json")
+        ), patch("lz_ai.cli.save_model_preferences") as save, patch(
+            "builtins.input", side_effect=["http://localhost:11434", "qwen2.5-coder:7b"]
+        ), patch("sys.stdout", output):
+            self.assertEqual(run_model_setup(), 0)
+        save.assert_called_once_with(
+            "http://localhost:11434", "qwen2.5-coder:7b"
+        )
+        self.assertIn("não salva", output.getvalue().lower())
+
+    def test_model_setup_rejects_remote_endpoint(self):
+        output = StringIO()
+        with patch("lz_ai.cli.load_model_preferences", return_value={}), patch(
+            "lz_ai.cli.model_config_path", return_value=Path("model.json")
+        ), patch(
+            "builtins.input", side_effect=["https://example.com/v1", "remote-model"]
+        ), patch("sys.stdout", output):
+            self.assertEqual(run_model_setup(), 1)
+        self.assertIn("somente localhost", output.getvalue())
+
+    def test_model_doctor_reports_selected_model(self):
+        from lz_ai.model import ModelConfig
+
+        output = StringIO()
+        with patch(
+            "lz_ai.cli.ModelConfig.from_env",
+            return_value=ModelConfig("http://localhost:11434/v1", "qwen2.5-coder:7b"),
+        ), patch(
+            "lz_ai.cli.OpenAICompatibleModel.list_models",
+            return_value=["qwen2.5-coder:7b"],
+        ), patch("sys.stdout", output):
+            self.assertEqual(run_model_diagnostics(), 0)
+        self.assertIn("Modelo selecionado", output.getvalue())
 
 class VoiceSetupTests(unittest.TestCase):
     def test_voice_setup_flag_is_available(self):
