@@ -10,7 +10,7 @@ O modo de voz inicial usa ferramentas locais e não envia gravações de áudio 
 - No modo conversa, recebe a resposta do modelo em streaming e começa a falar por frases completas com Piper, sem esperar o texto inteiro.
 - Funciona com `--chat --voice` ou `--agent --voice`.
 
-**Interrupção por voz:** durante a reprodução, o LZ-AI mantém o microfone aberto em modo duplex. Ao detectar sua voz, interrompe a reprodução, transcreve o que você disse e responde ao novo pedido. Use fones de ouvido para reduzir o risco de o microfone captar a própria voz do assistente. A detecção usa limiar de volume ajustável; não há cancelamento acústico de eco avançado nesta versão. No modo conversa, cada frase completa é sintetizada assim que chega do modelo. No modo agente, a resposta ainda é falada depois que o agente termina de executar suas etapas.
+**Interrupção por voz:** durante a reprodução, o LZ-AI mantém o microfone aberto em modo duplex. Ao detectar sua voz, interrompe a reprodução, transcreve o que você disse e trata a transcrição como uma nova mensagem. Use fones de ouvido para reduzir o risco de o microfone captar a própria voz do assistente. A detecção usa limiar de volume ajustável; não há cancelamento acústico de eco avançado nesta versão. No modo conversa, cada frase completa é sintetizada assim que chega do modelo. No modo agente, as mensagens de voz e texto entram na mesma fila serial enquanto uma tarefa está em andamento; a resposta é falada depois que a tarefa termina.
 
 ## Diagnosticar antes de iniciar
 
@@ -93,7 +93,7 @@ Diga "sair" para encerrar a sessão ou use Ctrl+C. No modo agente, as mesmas con
 
 ## Privacidade e solução de problemas
 
-- A captura é ativada somente quando o modo `--voice` está em execução; durante a fala do assistente, o microfone também monitora interrupções.
+- A captura é ativada somente quando o modo `--voice` está em execução. No modo agente, o coordenador alterna pequenas janelas de escuta com a reprodução duplex; durante a fala do assistente, o microfone monitora interrupções.
 - Áudio temporário é mantido em pasta temporária e removido ao fim da transcrição/síntese.
 - O LZ-AI não grava um histórico de áudio.
 - Se o módulo `sounddevice` estiver ausente, instale `pip install -e ".[voice]"`.
