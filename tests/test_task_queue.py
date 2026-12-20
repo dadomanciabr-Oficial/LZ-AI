@@ -130,6 +130,30 @@ class SerialTaskQueueTests(unittest.TestCase):
         finally:
             queue.close()
 
+    def test_close_without_cancelling_runs_pending_tasks_before_exit(self):
+        queue = SerialTaskQueue(max_pending=1)
+        gate = threading.Event()
+        ran = []
+
+        def blocking(cancel):
+            gate.wait(timeout=2)
+
+        try:
+            queue.submit("active", blocking)
+            queue.get_event(timeout=1)
+            queue.submit("pending", lambda cancel: ran.append("done"))
+            closer = threading.Thread(
+                target=lambda: queue.close(wait=True, cancel_pending=False)
+            )
+            closer.start()
+            gate.set()
+            closer.join(timeout=2)
+            self.assertFalse(closer.is_alive())
+            self.assertEqual(ran, ["done"])
+        finally:
+            gate.set()
+            queue.close()
+
     def test_closed_queue_rejects_submissions(self):
         queue = SerialTaskQueue()
         queue.close()
