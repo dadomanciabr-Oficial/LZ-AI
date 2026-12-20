@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from copy import deepcopy
 import threading
-from typing import Any, Protocol
+from typing import Any, Callable, Protocol
 
 from lz_ai.task_queue import SerialTaskQueue, TaskEvent, TaskQueueClosedError
 
@@ -12,7 +12,13 @@ from lz_ai.task_queue import SerialTaskQueue, TaskEvent, TaskQueueClosedError
 class AgentRunner(Protocol):
     """Contrato mínimo implementado pelo WorkspaceAgent."""
 
-    def run(self, messages: list[dict[str, Any]]) -> str:
+    def run(
+        self,
+        messages: list[dict[str, Any]],
+        *,
+        cancel_event: threading.Event | None = None,
+        on_response_chunk: Callable[[str], None] | None = None,
+    ) -> str:
         ...
 
 
@@ -43,8 +49,14 @@ class AgentSession:
         with self._history_lock:
             return deepcopy(self._history)
 
-    def submit_message(self, task_id: str, text: str) -> bool:
-        """Enfileira uma mensagem do usuário sem iniciar agentes concorrentes."""
+    def submit_message(
+        self,
+        task_id: str,
+        text: str,
+        *,
+        on_response_chunk: Callable[[str], None] | None = None,
+    ) -> bool:
+        """Enfileira uma mensagem e opcionalmente encaminha fragmentos da resposta final."""
         if not isinstance(text, str) or not text.strip():
             raise ValueError("A mensagem do usuário não pode estar vazia.")
         user_text = text.strip()
@@ -56,7 +68,11 @@ class AgentSession:
                 self._history.append({"role": "user", "content": user_text})
                 context = deepcopy(self._history)
             try:
-                answer = self._agent.run(context)
+                answer = self._agent.run(
+                    context,
+                    cancel_event=cancel,
+                    on_response_chunk=on_response_chunk,
+                )
                 if not isinstance(answer, str) or not answer.strip():
                     raise ValueError("O agente retornou uma resposta vazia ou inválida.")
             except Exception:
@@ -78,9 +94,10 @@ class AgentSession:
         """Obtém um evento da fila serial."""
         return self._tasks.get_event(timeout=timeout)
 
-    # Cancelamento ativo ainda não é exposto aqui: WorkspaceAgent.run() e as
-    # chamadas HTTP/ferramentas atuais não aceitam um sinal de cancelamento.
-    # Sinalizar a fila sem conseguir interromper o agente daria uma falsa garantia.
+    def cancel_active(self) -> bool:
+        """Solicita cancelamento cooperativo da geração/tarefa ativa."""
+        return self._tasks.cancel_active()
+
 
     def cancel_pending(self) -> int:
         """Cancela as mensagens ainda não iniciadas."""

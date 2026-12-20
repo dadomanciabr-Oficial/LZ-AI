@@ -15,7 +15,7 @@ class FakeAgent:
         self.max_active = 0
         self.first_gate = threading.Event()
 
-    def run(self, messages):
+    def run(self, messages, *, cancel_event=None, on_response_chunk=None):
         with self.lock:
             self.active += 1
             self.max_active = max(self.max_active, self.active)
@@ -24,7 +24,10 @@ class FakeAgent:
             latest = messages[-1]["content"]
             if latest == "primeira":
                 self.first_gate.wait(timeout=2)
-            return f"resposta: {latest}"
+            answer = f"resposta: {latest}"
+            if on_response_chunk is not None:
+                on_response_chunk(answer)
+            return answer
         finally:
             with self.lock:
                 self.active -= 1
@@ -88,6 +91,18 @@ class AgentSessionTests(unittest.TestCase):
             ["instruções", "primeira", "resposta: primeira", "segunda"],
         )
 
+
+    def test_forwards_final_response_chunks_to_caller(self):
+        received = []
+        self.assertTrue(
+            self.session.submit_message(
+                "stream", "fale em partes", on_response_chunk=received.append
+            )
+        )
+        event = self._wait_for_terminal("stream")
+        self.assertEqual(event.kind, TaskEventKind.SUCCEEDED)
+        self.assertEqual(received, ["resposta: fale em partes"])
+
     def test_history_snapshot_is_defensive_copy(self):
         snapshot = self.session.history_snapshot()
         snapshot[0]["content"] = "alterado"
@@ -101,7 +116,7 @@ class AgentSessionTests(unittest.TestCase):
 
     def test_failed_task_does_not_leave_orphan_user_message(self):
         class FailingAgent:
-            def run(self, messages):
+            def run(self, messages, *, cancel_event=None, on_response_chunk=None):
                 raise RuntimeError("falha simulada")
 
         session = AgentSession(

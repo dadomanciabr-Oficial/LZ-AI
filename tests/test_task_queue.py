@@ -91,6 +91,22 @@ class SerialTaskQueueTests(unittest.TestCase):
         finally:
             queue.close()
 
+
+    def test_cancelled_task_that_raises_is_not_reported_as_failure(self):
+        queue = SerialTaskQueue()
+        try:
+            def operation(cancel):
+                cancel.wait(timeout=2)
+                raise RuntimeError("cancelled by caller")
+            queue.submit("cancel-raises", operation)
+            self.assertEqual(queue.get_event(timeout=1).kind, TaskEventKind.STARTED)
+            self.assertTrue(queue.cancel_active())
+            event = queue.get_event(timeout=1)
+            self.assertEqual(event.kind, TaskEventKind.CANCELLED)
+            self.assertIsNone(event.error)
+        finally:
+            queue.close()
+
     def test_cancel_pending_reports_cancelled_without_running(self):
         queue = SerialTaskQueue(max_pending=2)
         gate = threading.Event()

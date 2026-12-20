@@ -106,6 +106,53 @@ class WorkspaceAgentTests(unittest.TestCase):
             self.assertEqual(answer, "Não executei comandos.")
             self.assertEqual(model.calls, 2)
 
+
+    def test_only_separate_final_stream_is_sent_to_user_callback(self):
+        with TemporaryDirectory() as folder:
+            class StreamingModel(FakeModel):
+                def stream_reply(self, messages):
+                    yield "Resposta "
+                    yield "final segura."
+            model = StreamingModel([
+                {"message": {"content": "INTERNAL_PLANNER_TEXT must never be spoken."}}
+            ])
+            spoken = []
+            agent = ReadOnlyAgent(model, WorkspaceFiles(Workspace(folder)))
+            answer = agent.run(
+                [{"role": "user", "content": "Analise"}],
+                on_response_chunk=spoken.append,
+            )
+            self.assertEqual(answer, "Resposta final segura.")
+            self.assertEqual(spoken, ["Resposta ", "final segura."])
+            self.assertNotIn("INTERNAL_PLANNER_TEXT", "".join(spoken))
+
+    def test_streaming_checks_cancellation_and_closes_generator(self):
+        with TemporaryDirectory() as folder:
+            import threading
+            closed = []
+            cancel = threading.Event()
+            class StreamingModel(FakeModel):
+                def stream_reply(self, messages):
+                    try:
+                        yield "Primeira frase."
+                        yield " Não deve chegar."
+                    finally:
+                        closed.append(True)
+            model = StreamingModel([{"message": {"content": "planner text"}}])
+            agent = ReadOnlyAgent(model, WorkspaceFiles(Workspace(folder)))
+            spoken = []
+            def receive(fragment):
+                spoken.append(fragment)
+                cancel.set()
+            with self.assertRaises(ModelError):
+                agent.run(
+                    [{"role": "user", "content": "Responda"}],
+                    cancel_event=cancel,
+                    on_response_chunk=receive,
+                )
+            self.assertEqual(spoken, ["Primeira frase."])
+            self.assertEqual(closed, [True])
+
     def test_stops_after_configured_tool_rounds(self):
         with TemporaryDirectory() as folder:
             repeated_tool_call = {"message": {"content": None, "tool_calls": [{

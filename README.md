@@ -53,6 +53,8 @@ Para conversar sem chave de API ou cobrança por token, instale o Ollama e siga 
 
 O modo de voz opcional usa Whisper.cpp e Piper localmente, sem assinatura ou envio do áudio. Consulte [o guia de instalação da voz no Windows](docs/VOICE_WINDOWS_SETUP.md), execute `lz-ai --voice-setup` para registrar os caminhos dos modelos e binários e depois `lz-ai --voice-doctor` para verificar a configuração. O assistente não baixa nem executa binários automaticamente.
 
+No modo agente com voz, o planejamento e as chamadas de ferramentas continuam sem transmissão de áudio/resposta parcial. Depois que o agente termina as ferramentas, uma chamada separada, sem ferramentas habilitadas, transmite somente a resposta destinada ao usuário em frases. Isso evita falar argumentos ou texto interno do planejamento, mas pode exigir uma geração adicional e aumentar latência/consumo de tokens em provedores remotos. Com um modelo local no Ollama, não há cobrança por token. Interromper a fala solicita cancelamento cooperativo da geração e descarta os segmentos de áudio ainda enfileirados; o encerramento da chamada de rede depende do próximo fragmento recebido pelo provedor.
+
 ## Estado atual
 
 O LZ-AI já possui conversa, leitura e edição de projetos com aprovação, além de uma primeira execução controlada de testes Python e consultas Git. Os comandos disponíveis são limitados, executados sem shell e exigem confirmação no terminal.

@@ -15,7 +15,9 @@ from lz_ai.approval import ForegroundApprovalBroker
 from lz_ai.audio import LocalVoiceIO
 from lz_ai.model import ModelError
 from lz_ai.task_queue import TaskEventKind
-from lz_ai.voice import VoiceState, VoiceStateMachine, split_speech_chunks
+from lz_ai.voice import (
+    VoiceState, VoiceStateMachine, split_speech_chunks, take_ready_speech_chunks,
+)
 
 
 def _safe_text(value: str) -> str:
@@ -47,8 +49,8 @@ class _VoiceAudioWorker:
 
     def __init__(self, voice_io: LocalVoiceIO) -> None:
         self.voice_io = voice_io
-        self.commands: queue.Queue[tuple[str, str] | None] = queue.Queue()
-        self.events: queue.Queue[tuple[str, str | None]] = queue.Queue()
+        self.commands: queue.Queue[tuple[str, str, str | None] | None] = queue.Queue()
+        self.events: queue.Queue[tuple[str, str | None, str | None]] = queue.Queue()
         self.stop_event = threading.Event()
         self.thread = threading.Thread(
             target=self._run, name="lz-ai-audio-worker", daemon=True
@@ -57,20 +59,41 @@ class _VoiceAudioWorker:
     def start(self) -> None:
         self.thread.start()
 
-    def speak(self, text: str) -> None:
-        self.commands.put(("speak", text))
+    def speak(self, text: str, task_id: str | None = None) -> None:
+        self.commands.put(("speak", text, task_id))
+
+    def cancel_speech(self, task_id: str) -> int:
+        """Remove respostas ainda enfileiradas de uma tarefa interrompida."""
+        kept: list[tuple[str, str, str | None]] = []
+        removed = 0
+        while True:
+            try:
+                command = self.commands.get_nowait()
+            except queue.Empty:
+                break
+            try:
+                if command is not None and command[2] == task_id:
+                    removed += 1
+                    self.events.put(("discarded", None, task_id))
+                else:
+                    kept.append(command)
+            finally:
+                self.commands.task_done()
+        for command in kept:
+            self.commands.put(command)
+        return removed
 
     def _run(self) -> None:
         while not self.stop_event.is_set():
             try:
                 command = self.commands.get(timeout=0.05)
             except queue.Empty:
-                command = ("listen", "")
+                command = ("listen", "", None)
 
             if command is None or self.stop_event.is_set():
                 return
 
-            kind, payload = command
+            kind, payload, task_id = command
             try:
                 if kind == "speak":
                     interruption = None
@@ -78,15 +101,15 @@ class _VoiceAudioWorker:
                         interruption = self.voice_io.speak(chunk)
                         if interruption:
                             break
-                    self.events.put(("spoken", interruption))
+                    self.events.put(("spoken", interruption, task_id))
                 else:
                     transcript = self.voice_io.listen_and_transcribe(
                         timeout_seconds=0.5, announce=False
                     ).strip()
                     if transcript:
-                        self.events.put(("transcript", transcript))
+                        self.events.put(("transcript", transcript, None))
             except Exception as exc:
-                self.events.put(("error", str(exc)))
+                self.events.put(("error", str(exc), None))
                 return
 
     def close(self) -> None:
@@ -117,7 +140,21 @@ def run_voice_agent_session(
     agent.set_progress_callback(audio.speak)
     state = VoiceStateMachine()
     state.transition(VoiceState.LISTENING)
-    pending_speech = 0
+    speech_lock = threading.Lock()
+    speech_state: dict[str, Any] = {"pending": 0, "buffers": {}, "streamed": set()}
+    active_tasks: set[str] = set()
+
+    def response_callback(task_id: str):
+        def receive(fragment: str) -> None:
+            with speech_lock:
+                buffer = speech_state["buffers"].get(task_id, "") + fragment
+                chunks, remainder = take_ready_speech_chunks(buffer)
+                speech_state["buffers"][task_id] = remainder
+                speech_state["streamed"].add(task_id)
+                speech_state["pending"] += len(chunks)
+            for chunk in chunks:
+                audio.speak(chunk, task_id)
+        return receive
     print("Voz local + agente ativados. Pode falar enquanto trabalho.")
     print("Aprovações de edição: /aprovar ID ou /negar ID no terminal.")
     print("Diga 'sair' ou digite /sair para encerrar.")
@@ -146,29 +183,49 @@ def run_voice_agent_session(
                 except queue.Empty:
                     break
                 if event.kind == TaskEventKind.STARTED:
+                    active_tasks.add(event.task_id)
+                    if state.state in {VoiceState.LISTENING, VoiceState.INTERRUPTED}:
+                        state.transition(VoiceState.THINKING)
                     print(f"\n[Trabalhando] tarefa {event.task_id[:8]}")
                     audio.speak("Estou analisando sua solicitação.")
                 elif event.kind == TaskEventKind.SUCCEEDED:
                     answer = str(event.result or "")
                     print(f"\nLZ AI: {_safe_text(answer)}")
-                    if answer:
-                        if pending_speech == 0:
-                            if state.state == VoiceState.LISTENING:
-                                state.transition(VoiceState.THINKING)
-                            elif state.state == VoiceState.INTERRUPTED:
-                                state.transition(VoiceState.THINKING)
-                            if state.state == VoiceState.THINKING:
-                                state.transition(VoiceState.SPEAKING)
-                        pending_speech += 1
-                        audio.speak(answer)
+                    active_tasks.discard(event.task_id)
+                    with speech_lock:
+                        streamed = event.task_id in speech_state["streamed"]
+                        remainder = speech_state["buffers"].pop(event.task_id, "")
+                        speech_state["streamed"].discard(event.task_id)
+                        final_chunks = split_speech_chunks(remainder) if remainder else []
+                        if streamed:
+                            speech_state["pending"] += len(final_chunks)
+                        else:
+                            final_chunks = [answer] if answer else []
+                            speech_state["pending"] += len(final_chunks)
+                    for chunk in final_chunks:
+                        audio.speak(chunk, event.task_id if streamed else None)
+                    with speech_lock:
+                        has_pending_speech = speech_state["pending"] > 0
+                    if has_pending_speech and state.state == VoiceState.THINKING:
+                        state.transition(VoiceState.SPEAKING)
+                    elif not has_pending_speech and not active_tasks and state.state in {
+                        VoiceState.THINKING, VoiceState.INTERRUPTED
+                    }:
+                        state.transition(VoiceState.LISTENING)
                 elif event.kind == TaskEventKind.FAILED:
+                    active_tasks.discard(event.task_id)
                     print(f"\n[Erro na tarefa {event.task_id[:8]}] {_safe_text(event.error or 'erro desconhecido')}")
                 elif event.kind == TaskEventKind.CANCELLED:
+                    active_tasks.discard(event.task_id)
+                    with speech_lock:
+                        speech_state["buffers"].pop(event.task_id, None)
+                        speech_state["streamed"].discard(event.task_id)
+                    audio.cancel_speech(event.task_id)
                     print(f"\n[Tarefa {event.task_id[:8]} cancelada]")
 
             while True:
                 try:
-                    audio_kind, audio_payload = audio.events.get_nowait()
+                    audio_kind, audio_payload, audio_task_id = audio.events.get_nowait()
                 except queue.Empty:
                     break
                 if audio_kind == "transcript" and audio_payload:
@@ -178,27 +235,38 @@ def run_voice_agent_session(
                         "sair", "encerrar conversa", "desligar voz"
                     }:
                         stopping = True
-                    elif session.submit_message(uuid.uuid4().hex, transcript):
-                        print("[Mensagem de voz recebida.]")
                     else:
-                        print("Fila cheia: aguarde uma tarefa terminar antes de falar novamente.")
-                elif audio_kind == "spoken":
-                    pending_speech = max(0, pending_speech - 1)
-                    if audio_payload:
+                        task_id = uuid.uuid4().hex
+                        if session.submit_message(
+                            task_id, transcript,
+                            on_response_chunk=response_callback(task_id),
+                        ):
+                            print("[Mensagem de voz recebida.]")
+                        else:
+                            print("Fila cheia: aguarde uma tarefa terminar antes de falar novamente.")
+                elif audio_kind in {"spoken", "discarded"}:
+                    with speech_lock:
+                        if audio_task_id is not None:
+                            speech_state["pending"] = max(0, speech_state["pending"] - 1)
+                        remaining_speech = speech_state["pending"]
+                    if audio_payload and audio_task_id:
                         interruption = audio_payload
                         print(f"\nVocê me interrompeu: {_safe_text(interruption)}")
+                        session.cancel_active()
+                        audio.cancel_speech(audio_task_id)
                         if state.state == VoiceState.SPEAKING:
                             state.transition(VoiceState.INTERRUPTED)
-                        if session.submit_message(uuid.uuid4().hex, interruption):
+                        task_id = uuid.uuid4().hex
+                        if session.submit_message(
+                            task_id, interruption,
+                            on_response_chunk=response_callback(task_id),
+                        ):
                             print("[Interrupção enviada ao agente.]")
                         else:
                             print("Fila cheia: a interrupção não foi enfileirada.")
-                    if pending_speech == 0:
-                        if state.state in {VoiceState.SPEAKING, VoiceState.INTERRUPTED}:
+                    if remaining_speech == 0 and not active_tasks:
+                        if state.state in {VoiceState.SPEAKING, VoiceState.INTERRUPTED, VoiceState.THINKING}:
                             state.transition(VoiceState.LISTENING)
-                    elif state.state == VoiceState.INTERRUPTED:
-                        state.transition(VoiceState.THINKING)
-                        state.transition(VoiceState.SPEAKING)
                 elif audio_kind == "error":
                     raise RuntimeError(f"Falha no áudio local: {audio_payload}")
 
@@ -228,7 +296,11 @@ def run_voice_agent_session(
                             print("Pedido já resolvido; nenhuma ação foi autorizada.")
                     continue
                 if command:
-                    if session.submit_message(uuid.uuid4().hex, command):
+                    task_id = uuid.uuid4().hex
+                    if session.submit_message(
+                        task_id, command,
+                        on_response_chunk=response_callback(task_id),
+                    ):
                         print("[Mensagem de texto recebida.]")
                     else:
                         print("Fila cheia: aguarde uma tarefa terminar.")
