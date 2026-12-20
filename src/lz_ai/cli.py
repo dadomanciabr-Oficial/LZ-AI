@@ -16,7 +16,10 @@ from lz_ai import __version__
 from lz_ai.agent import WorkspaceAgent
 from lz_ai.agent_session import AgentSession
 from lz_ai.approval import ForegroundApprovalBroker
-from lz_ai.audio import (LocalVoiceIO, VoiceAudioError, load_voice_config, save_voice_config, voice_config_path)
+from lz_ai.audio import (
+    LocalVoiceIO, VoiceAudioError, load_voice_config,
+    save_voice_config, voice_config_path,
+)
 from lz_ai.filesystem import WorkspaceFiles
 from lz_ai.model import ModelConfig, ModelError, OpenAICompatibleModel
 from lz_ai.platforms import detect_host, detect_wsl
