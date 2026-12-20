@@ -33,6 +33,20 @@ MUTED = "#93a4ba"
 GREEN = "#45d483"
 
 
+def export_workspace_zip(files: WorkspaceFiles, destination: str | Path) -> int:
+    """Exporta arquivos visíveis do workspace sem incluir itens ocultos/credenciais."""
+    entries = files.list_files(".", recursive=True, max_entries=1000)
+    if not entries:
+        return 0
+    with zipfile.ZipFile(destination, "w", compression=zipfile.ZIP_DEFLATED) as archive:
+        for entry in entries:
+            path = files._safe_path(entry.path)
+            files._check_visible_path(path)
+            if path.is_file():
+                archive.write(path, arcname=entry.path)
+    return len(entries)
+
+
 class LZAIDesktop:
     """Janela principal; todas as operações do agente ocorrem fora da thread Tk."""
 
@@ -450,19 +464,13 @@ class LZAIDesktop:
         if not destination:
             return
         try:
-            entries = self.files.list_files(".", recursive=True, max_entries=1000)
-            if not entries:
+            count = export_workspace_zip(self.files, destination)
+            if not count:
                 messagebox.showinfo("Projeto vazio", "Não há arquivos visíveis para exportar.", parent=self.root)
                 return
-            with zipfile.ZipFile(destination, "w", compression=zipfile.ZIP_DEFLATED) as archive:
-                for entry in entries:
-                    path = self.files._safe_path(entry.path)
-                    self.files._check_visible_path(path)
-                    if path.is_file():
-                        archive.write(path, arcname=entry.path)
             messagebox.showinfo(
                 "Exportação concluída",
-                f"{len(entries)} arquivos exportados para:\n{destination}",
+                f"{count} arquivos exportados para:\n{destination}",
                 parent=self.root,
             )
         except (OSError, ValueError, zipfile.BadZipFile) as exc:
