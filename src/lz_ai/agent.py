@@ -10,6 +10,14 @@ from lz_ai.model import ModelError, OpenAICompatibleModel
 from lz_ai.sandbox import SandboxRunner, SandboxUnavailableError
 
 
+_SAFE_TOOL_PROGRESS = {
+    "list_project_files": "Estou verificando a estrutura do projeto.",
+    "read_project_file": "Estou lendo os arquivos necessários.",
+    "edit_project_file": "Estou preparando uma alteração; vou pedir sua autorização antes de salvar.",
+    "run_project_command": "Estou verificando a execução solicitada.",
+}
+
+
 TOOLS: list[dict[str, Any]] = [
     {
         "type": "function",
@@ -108,8 +116,27 @@ class WorkspaceAgent:
         self.approval_request = approval_request
         self.command_runner = command_runner
         self.max_tool_rounds = max_tool_rounds
+        self.progress_callback: Callable[[str], None] | None = None
+
+    def set_progress_callback(
+        self, callback: Callable[[str], None] | None
+    ) -> None:
+        """Configura avisos de progresso; nunca recebe argumentos ou resultados da ferramenta."""
+        self.progress_callback = callback
+
+    def _notify_tool_progress(self, name: str) -> None:
+        message = _SAFE_TOOL_PROGRESS.get(name)
+        callback = self.progress_callback
+        if message is None or callback is None:
+            return
+        try:
+            callback(message)
+        except Exception:
+            # Um aviso de interface/áudio não pode interromper a tarefa do agente.
+            pass
 
     def _run_tool(self, name: str, arguments: dict[str, Any]) -> str:
+        self._notify_tool_progress(name)
         try:
             if name == "list_project_files":
                 path = arguments.get("path", ".")
