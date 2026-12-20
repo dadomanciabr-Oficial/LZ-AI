@@ -1,0 +1,33 @@
+LZ-AI — PACOTE BETA PARA WINDOWS 11
+
+REQUISITOS
+- Windows 11.
+- Python 3.11 ou superior instalado e disponivel no PATH.
+- Internet durante a instalacao para preparar o ambiente Python.
+
+INSTALACAO
+1. Extraia o ZIP inteiro para uma pasta.
+2. Abra o PowerShell nessa pasta.
+3. Execute:
+   powershell -ExecutionPolicy Bypass -File .\install-beta.ps1
+4. Ao terminar, o programa fica instalado em:
+   %LOCALAPPDATA%\Programs\LZ-AI
+
+COMO ABRIR
+No PowerShell:
+   & "$env:LOCALAPPDATA\Programs\LZ-AI\LZ-AI.cmd" --help
+
+O QUE ESTA INCLUIDO
+- Pacote Python da LZ-AI e comandos de diagnostico.
+- O instalador cria um ambiente Python isolado para a aplicacao.
+- O instalador nao baixa modelos de IA, nao instala Ollama e nao configura microfone.
+
+IMPORTANTE
+- Esta e uma versao Beta de testes.
+- Para conversar, configure separadamente um modelo local Ollama ou um provedor compativel.
+- O modo agente pode ler arquivos dentro do workspace escolhido e pede confirmacao antes de editar.
+- A execucao de comandos permanece bloqueada quando nao existe sandbox validado.
+- O executor atual nao e uma sandbox de isolamento: comandos aprovados ainda podem acessar recursos permitidos a sua conta do Windows.
+- Nao use a Beta com projetos ou dados sensiveis sem compreender essas limitacoes.
+- Voz e dependencias opcionais podem exigir configuracao adicional.
+- O LZ-AI nao baixa nem executa binarios de voz automaticamente.
