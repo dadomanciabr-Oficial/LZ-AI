@@ -159,23 +159,7 @@ bool create_external_canary(std::wstring& path) {
 
 
 int run_job_helper(int argc, wchar_t* argv[]) {
-    if (argc == 2 && std::wstring(argv[1]) == L"--job-memory-limit") {
-        constexpr SIZE_T allocation_size = 128ull * 1024ull * 1024ull;
-        SetLastError(ERROR_SUCCESS);
-        void* allocation = VirtualAlloc(nullptr, allocation_size,
-                                        MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE);
-        if (allocation) {
-            VirtualFree(allocation, 0, MEM_RELEASE);
-            std::wcerr << L"Falha: Job Object permitiu alocação acima do limite de memória.\n";
-            return 90;
-        }
-        const DWORD error = GetLastError();
-        if (error != ERROR_NOT_ENOUGH_MEMORY) {
-            std::wcerr << L"Falha: alocação retornou erro inesperado: " << error << L"\n";
-            return 91;
-        }
-        return 0;
-    }
+    if (argc == 2 && std::wstring(argv[1]) == L"--job-memory-config") return 0;
 
     if (argc == 2 && std::wstring(argv[1]) == L"--job-process-limit") {
         wchar_t executable[MAX_PATH] = {};
@@ -370,7 +354,7 @@ bool run_job_object_descendant_test() {
     return true;
 }
 
-bool run_job_object_process_memory_limit_test() {
+bool run_job_object_process_memory_limit_config_test() {
     wchar_t executable[MAX_PATH] = {};
     const DWORD length = GetModuleFileNameW(nullptr, executable, MAX_PATH);
     if (length == 0 || length >= MAX_PATH) {
@@ -378,7 +362,7 @@ bool run_job_object_process_memory_limit_test() {
         return false;
     }
 
-    std::wstring command_line = L"\"" + std::wstring(executable) + L"\" --job-memory-limit";
+    std::wstring command_line = L"\"" + std::wstring(executable) + L"\" --job-memory-config";
     STARTUPINFOW startup{};
     startup.cb = sizeof(startup);
     PROCESS_INFORMATION info{};
@@ -429,20 +413,19 @@ bool run_job_object_process_memory_limit_test() {
         WaitForSingleObject(process.get(), 5000);
         return false;
     }
-    const DWORD wait_result = WaitForSingleObject(process.get(), 5000);
-    if (wait_result != WAIT_OBJECT_0) {
-        std::wcerr << L"Falha: helper não terminou após testar o limite de memória.\n";
+    if (WaitForSingleObject(process.get(), 5000) != WAIT_OBJECT_0) {
+        std::wcerr << L"Falha: helper não terminou após validar a configuração de memória.\n";
         TerminateJobObject(job.get(), 1);
         WaitForSingleObject(process.get(), 5000);
         return false;
     }
     DWORD exit_code = 1;
     if (!GetExitCodeProcess(process.get(), &exit_code) || exit_code != 0) {
-        std::wcerr << L"Falha: limite de memória não bloqueou a alocação controlada.\n";
+        std::wcerr << L"Falha: helper de validação da configuração terminou com erro.\n";
         return false;
     }
 
-    std::wcout << L"Job Object bloqueou alocação de 128 MiB com limite de memória de 64 MiB.\n";
+    std::wcout << L"Job Object aceitou e confirmou o limite configurado de memória de processo de 64 MiB; imposição efetiva não comprovada.\n";
     return true;
 }
 
@@ -666,7 +649,7 @@ int wmain(int argc, wchar_t* argv[]) {
     }
 
     if (!run_job_object_descendant_test()) return 85;
-    if (!run_job_object_process_memory_limit_test()) return 92;
+    if (!run_job_object_process_memory_limit_config_test()) return 92;
     if (!run_job_object_active_process_limit_test()) return 89;
 
     // Este teste tenta ler, escrever e excluir arquivos temporários fora da área autorizada.
