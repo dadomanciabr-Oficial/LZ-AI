@@ -77,8 +77,10 @@ jobs:
           $install = Join-Path $env:RUNNER_TEMP "lz-ai-beta-install-test"
           & (Join-Path $package "install-beta.ps1") -InstallDir $install
           if ($LASTEXITCODE -ne 0) { throw "O instalador Beta falhou." }
-          & (Join-Path $install "LZ-AI.cmd") --version
-          if ($LASTEXITCODE -ne 0) { throw "O launcher instalado falhou." }
+          & (Join-Path $install "LZ-AI-CLI.cmd") --version
+          if ($LASTEXITCODE -ne 0) { throw "O launcher CLI instalado falhou." }
+          & (Join-Path $install ".venv\Scripts\python.exe") -c "import tkinter; from lz_ai.gui import LZAIDesktop"
+          if ($LASTEXITCODE -ne 0) { throw "A interface grafica nao pode ser importada." }
 
       - name: Criar ZIP para distribuicao
         shell: pwsh
