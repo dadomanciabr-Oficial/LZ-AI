@@ -49,6 +49,7 @@ class _VoiceAudioWorker:
         self.voice_io = voice_io
         self.commands: queue.Queue[tuple[str, str] | None] = queue.Queue()
         self.events: queue.Queue[tuple[str, str | None]] = queue.Queue()
+        self.stop_event = threading.Event()
         self.thread = threading.Thread(
             target=self._run, name="lz-ai-audio-worker", daemon=True
         )
@@ -60,13 +61,13 @@ class _VoiceAudioWorker:
         self.commands.put(("speak", text))
 
     def _run(self) -> None:
-        while True:
+        while not self.stop_event.is_set():
             try:
                 command = self.commands.get(timeout=0.05)
             except queue.Empty:
                 command = ("listen", "")
 
-            if command is None:
+            if command is None or self.stop_event.is_set():
                 return
 
             kind, payload = command
@@ -85,6 +86,7 @@ class _VoiceAudioWorker:
                 return
 
     def close(self) -> None:
+        self.stop_event.set()
         self.commands.put(None)
         self.thread.join(timeout=0.5)
 
