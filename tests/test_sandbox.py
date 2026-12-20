@@ -50,7 +50,7 @@ class SandboxPolicyTests(unittest.TestCase):
     def test_available_backend_receives_policy_and_returns_isolated_result(self):
         with TemporaryDirectory() as folder:
             backend = FakeBackend()
-            runner = SandboxRunner(folder, backend=backend)
+            runner = SandboxRunner(folder, backend=backend, confirm_command=lambda command, workspace: True)
             result = runner.run(["python", "-m", "unittest"])
             self.assertEqual(result["return_code"], 0)
             self.assertTrue(result["isolated"])
@@ -66,7 +66,7 @@ class SandboxPolicyTests(unittest.TestCase):
     def test_rejects_invalid_command_arguments_before_backend(self):
         with TemporaryDirectory() as folder:
             backend = FakeBackend()
-            runner = SandboxRunner(folder, backend=backend)
+            runner = SandboxRunner(folder, backend=backend, confirm_command=lambda command, workspace: True)
             for command in ([], ["python", "bad\x00arg"], ["python"] * 65):
                 with self.subTest(command=command), self.assertRaises(ValueError):
                     runner.run(command)
