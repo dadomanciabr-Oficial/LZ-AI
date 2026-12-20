@@ -21,6 +21,21 @@ class FileEntry:
     size_bytes: int
 
 
+def _is_credential_path(relative: Path) -> bool:
+    """Identifica nomes comuns de arquivos que podem conter credenciais."""
+    parts = [part.lower() for part in relative.parts]
+    filename = parts[-1] if parts else ""
+    protected_names = {
+        ".netrc", "credentials", "credentials.json", "secrets", "secrets.json",
+        "id_rsa", "id_ed25519", "id_ecdsa", "id_dsa",
+    }
+    return (
+        filename in protected_names
+        or filename.startswith(("id_rsa.", "id_ed25519.", "id_ecdsa.", "id_dsa."))
+        or filename.endswith((".pem", ".key", ".p12", ".pfx", ".p8", ".jks"))
+    )
+
+
 class WorkspaceFiles:
     """Oferece listagem e leitura somente dentro de um workspace."""
 
@@ -62,8 +77,11 @@ class WorkspaceFiles:
                     safe_path = self.workspace.resolve(candidate)
                 except WorkspaceError:
                     continue
+                relative = safe_path.relative_to(self.workspace.root)
+                if _is_credential_path(relative):
+                    continue
                 entries.append(FileEntry(
-                    path=safe_path.relative_to(self.workspace.root).as_posix(),
+                    path=relative.as_posix(),
                     size_bytes=safe_path.stat().st_size,
                 ))
                 if len(entries) >= max_entries:
@@ -84,6 +102,9 @@ class WorkspaceFiles:
             path = self.workspace.resolve(relative_path)
         except WorkspaceError as exc:
             raise FileAccessError(str(exc)) from exc
+        relative = path.relative_to(self.workspace.root)
+        if any(part.startswith(".") for part in relative.parts) or _is_credential_path(relative):
+            raise FileAccessError("A leitura de arquivos ocultos ou de credenciais é bloqueada.")
         if path.is_symlink() or not path.is_file():
             raise FileAccessError(f"Não é um arquivo regular: {relative_path}")
         try:
