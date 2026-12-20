@@ -5,7 +5,7 @@ param(
 $ErrorActionPreference = "Stop"
 
 Write-Host "Instalador da LZ-AI Beta" -ForegroundColor Cyan
-Write-Host "Este instalador nao baixa modelos de IA nem altera configuracoes do Ollama."
+Write-Host "A interface grafica usa Tkinter. Ollama e modelos sao configurados separadamente."
 
 $python = Get-Command python -ErrorAction SilentlyContinue
 if (-not $python) {
@@ -18,7 +18,7 @@ if ([int]$versionParts[0] -lt 3 -or ([int]$versionParts[0] -eq 3 -and [int]$vers
     throw "Versao encontrada: Python $versionText. A LZ-AI Beta exige Python 3.11 ou superior."
 }
 
-$wheel = Get-ChildItem -Path $PSScriptRoot -Filter "lz_ai-*.whl" | Select-Object -First 1
+& $python.Source -c "import tkinter"`nif ($LASTEXITCODE -ne 0) { throw "O Python instalado nao inclui Tkinter, necessario para a interface grafica." }`n`n$wheel = Get-ChildItem -Path $PSScriptRoot -Filter "lz_ai-*.whl" | Select-Object -First 1
 if (-not $wheel) {
     throw "Nao encontrei o arquivo lz_ai-*.whl. Extraia o ZIP completo antes de executar o instalador."
 }
@@ -37,6 +37,9 @@ if ($LASTEXITCODE -ne 0) { throw "Falha ao instalar o pacote LZ-AI." }
 
 $launcher = Join-Path $InstallDir "LZ-AI.cmd"
 Set-Content -Path $launcher -Encoding ASCII -Value '@echo off
+"%~dp0.venv\Scripts\lz-ai.exe" --gui %*'
+$cliLauncher = Join-Path $InstallDir "LZ-AI-CLI.cmd"
+Set-Content -Path $cliLauncher -Encoding ASCII -Value '@echo off
 "%~dp0.venv\Scripts\lz-ai.exe" %*'
 
 $cli = Join-Path $venv "Scripts\lz-ai.exe"
@@ -47,6 +50,6 @@ if ($LASTEXITCODE -ne 0) { throw "A verificacao de ajuda falhou." }
 
 Write-Host ""
 Write-Host "Instalacao concluida!" -ForegroundColor Green
-Write-Host "Atalho de terminal: $launcher"
-Write-Host 'Exemplo: & "$env:LOCALAPPDATA\Programs\LZ-AI\LZ-AI.cmd" --doctor'
-Write-Host "Para conversar, configure um modelo local com Ollama ou um provedor compativel."
+Write-Host "Aplicativo grafico: $launcher"
+Write-Host "Ferramentas de terminal: $cliLauncher"
+Write-Host "Na primeira abertura, configure um modelo local em Configuracoes."
