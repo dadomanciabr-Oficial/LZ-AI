@@ -99,7 +99,7 @@ bool create_workspace_directory(std::wstring& path) {
 bool create_sanitized_environment(std::vector<wchar_t>& block) {
     LPWCH inherited = GetEnvironmentStringsW();
     if (!inherited) { print_error(L"GetEnvironmentStringsW"); return false; }
-    const std::vector<std::wstring> allowed = {L"SYSTEMROOT", L"WINDIR", L"PATH", L"TEMP", L"TMP", L"PATHEXT", L"COMSPEC"};
+    const std::vector<std::wstring> allowed = {L"LOCALAPPDATA", L"SYSTEMROOT", L"WINDIR", L"PATH", L"TEMP", L"TMP", L"PATHEXT", L"COMSPEC"};
     for (const wchar_t* entry = inherited; *entry; entry += wcslen(entry) + 1) {
         std::wstring value(entry);
         const size_t separator = value.find(L'=', value[0] == L'=' ? 1 : 0);
