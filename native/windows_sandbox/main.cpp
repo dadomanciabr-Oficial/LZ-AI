@@ -37,13 +37,12 @@ private:
 } // namespace
 
 int wmain() {
-    // Este executável é somente uma prova de criação/identidade/Job Object.
-    // Não recebe comandos arbitrários e não concede acesso ao workspace.
+    // Prova de criação/identidade/Job Object; não executa código do usuário.
     const std::wstring profile_name =
         L"LZAI.Probe." + std::to_wstring(GetCurrentProcessId());
     PSID appcontainer_sid = nullptr;
 
-    HRESULT profile_result = CreateAppContainerProfile(
+    const HRESULT profile_result = CreateAppContainerProfile(
         profile_name.c_str(),
         L"LZ-AI AppContainer Probe",
         L"Perfil temporário usado para validar a criação de um processo AppContainer.",
@@ -60,7 +59,9 @@ int wmain() {
     }
 
     auto cleanup_profile = [&]() {
-        DeleteAppContainerProfile(profile_name.c_str());
+        if (!DeleteAppContainerProfile(profile_name.c_str())) {
+            print_error(L"DeleteAppContainerProfile");
+        }
         if (appcontainer_sid) {
             FreeSid(appcontainer_sid);
             appcontainer_sid = nullptr;
@@ -74,23 +75,34 @@ int wmain() {
         cleanup_profile();
         return 1;
     }
+
     const std::wstring executable =
         std::wstring(system_directory) + L"\\whoami.exe";
     std::wstring command_line = L"\"" + executable + L"\"";
 
     SECURITY_CAPABILITIES security_capabilities{};
     security_capabilities.AppContainerSid = appcontainer_sid;
-    security_capabilities.CapabilityCount = 0;
-    security_capabilities.Capabilities = nullptr;
 
     SIZE_T attribute_bytes = 0;
-    InitializeProcThreadAttributeList(nullptr, 1, 0, &attribute_bytes);
+    SetLastError(ERROR_SUCCESS);
+    const BOOL size_query_result =
+        InitializeProcThreadAttributeList(nullptr, 1, 0, &attribute_bytes);
+    const DWORD size_query_error = GetLastError();
+    if (size_query_result || size_query_error != ERROR_INSUFFICIENT_BUFFER ||
+        attribute_bytes == 0) {
+        print_error(L"Consulta do tamanho de PROC_THREAD_ATTRIBUTE_LIST",
+                    size_query_error);
+        cleanup_profile();
+        return 1;
+    }
+
     std::vector<BYTE> attribute_storage(attribute_bytes);
     auto* attributes = reinterpret_cast<LPPROC_THREAD_ATTRIBUTE_LIST>(
         attribute_storage.data()
     );
 
-    if (!InitializeProcThreadAttributeList(attributes, 1, 0, &attribute_bytes)) {
+    if (!InitializeProcThreadAttributeList(
+            attributes, 1, 0, &attribute_bytes)) {
         print_error(L"InitializeProcThreadAttributeList");
         cleanup_profile();
         return 1;
@@ -129,7 +141,8 @@ int wmain() {
     limits.ProcessMemoryLimit = 512ull * 1024ull * 1024ull;
 
     if (!SetInformationJobObject(
-            job.get(), JobObjectExtendedLimitInformation, &limits, sizeof(limits))) {
+            job.get(), JobObjectExtendedLimitInformation,
+            &limits, sizeof(limits))) {
         print_error(L"SetInformationJobObject");
         DeleteProcThreadAttributeList(attributes);
         cleanup_profile();
@@ -163,13 +176,29 @@ int wmain() {
 
     Handle process(process_info.hProcess);
     Handle thread(process_info.hThread);
-
     Handle token;
+
+    // Antes da associação, o processo ainda não pertence ao Job Object.
+    // Só use TerminateJobObject depois de AssignProcessToJobObject ter sucesso.
+    bool process_in_job = false;
+    auto stop_process_and_cleanup = [&](DWORD exit_code) {
+        if (process_in_job) {
+            TerminateJobObject(job.get(), exit_code);
+        } else {
+            TerminateProcess(process.get(), exit_code);
+        }
+        WaitForSingleObject(process.get(), INFINITE);
+        token = Handle{};
+        thread = Handle{};
+        process = Handle{};
+        job = Handle{};
+        cleanup_profile();
+    };
+
     HANDLE raw_token = nullptr;
     if (!OpenProcessToken(process.get(), TOKEN_QUERY, &raw_token)) {
         print_error(L"OpenProcessToken");
-        TerminateProcess(process.get(), 1);
-        cleanup_profile();
+        stop_process_and_cleanup(1);
         return 1;
     }
     token = Handle(raw_token);
@@ -178,51 +207,56 @@ int wmain() {
     DWORD returned = 0;
     if (!GetTokenInformation(
             token.get(), TokenIsAppContainer, &is_appcontainer,
-            sizeof(is_appcontainer), &returned) || is_appcontainer != 1) {
-        print_error(L"Validação TokenIsAppContainer", GetLastError());
-        TerminateProcess(process.get(), 1);
-        cleanup_profile();
+            sizeof(is_appcontainer), &returned)) {
+        print_error(L"GetTokenInformation(TokenIsAppContainer)");
+        stop_process_and_cleanup(1);
+        return 1;
+    }
+    if (is_appcontainer != 1) {
+        std::wcerr << L"Falha de validação: o token não está marcado como AppContainer.\n";
+        stop_process_and_cleanup(1);
         return 1;
     }
 
     if (!AssignProcessToJobObject(job.get(), process.get())) {
         print_error(L"AssignProcessToJobObject");
-        TerminateProcess(process.get(), 1);
-        cleanup_profile();
+        stop_process_and_cleanup(1);
         return 1;
     }
+    process_in_job = true;
 
     std::wcout << L"Token AppContainer confirmado. Processo suspenso associado ao Job Object.\n";
     if (ResumeThread(thread.get()) == static_cast<DWORD>(-1)) {
         print_error(L"ResumeThread");
-        TerminateJobObject(job.get(), 1);
-        cleanup_profile();
+        stop_process_and_cleanup(1);
         return 1;
     }
 
     const DWORD wait_result = WaitForSingleObject(process.get(), 30'000);
     if (wait_result == WAIT_TIMEOUT) {
         std::wcerr << L"Timeout: encerrando o Job Object.\n";
-        TerminateJobObject(job.get(), ERROR_TIMEOUT);
-        WaitForSingleObject(process.get(), INFINITE);
-        cleanup_profile();
+        stop_process_and_cleanup(ERROR_TIMEOUT);
         return 2;
     }
     if (wait_result != WAIT_OBJECT_0) {
         print_error(L"WaitForSingleObject");
-        TerminateJobObject(job.get(), 1);
-        cleanup_profile();
+        stop_process_and_cleanup(1);
         return 1;
     }
 
     DWORD exit_code = 1;
     if (!GetExitCodeProcess(process.get(), &exit_code)) {
         print_error(L"GetExitCodeProcess");
-        cleanup_profile();
+        stop_process_and_cleanup(1);
         return 1;
     }
 
+    token = Handle{};
+    thread = Handle{};
+    process = Handle{};
+    job = Handle{};
     cleanup_profile();
+
     std::wcout << L"Processo terminou com código " << exit_code << L".\n";
     return static_cast<int>(exit_code);
 }
