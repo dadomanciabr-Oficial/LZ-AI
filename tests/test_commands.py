@@ -39,7 +39,7 @@ class CommandPolicyTests(unittest.TestCase):
 class CommandRunnerTests(unittest.TestCase):
     def test_requires_approval_before_starting_process(self):
         with TemporaryDirectory() as folder:
-            runner = CommandRunner(folder, confirm_command=lambda **kwargs: False)
+            runner = CommandRunner(folder, confirm_command=lambda command, workspace: False)
             with patch("lz_ai.commands.subprocess.run") as run:
                 result = runner.run(["python", "-m", "unittest"])
             run.assert_not_called()
@@ -62,7 +62,7 @@ class CommandRunnerTests(unittest.TestCase):
 
     def test_rejects_executable_inside_workspace(self):
         with TemporaryDirectory() as folder:
-            runner = CommandRunner(folder, confirm_command=lambda **kwargs: True)
+            runner = CommandRunner(folder, confirm_command=lambda command, workspace: True)
             with patch("lz_ai.commands.shutil.which", return_value=str(Path(folder) / "python")):
                 with self.assertRaises(CommandAccessError):
                     runner.run(["python", "-m", "unittest"])
@@ -72,6 +72,19 @@ class CommandRunnerTests(unittest.TestCase):
             runner = CommandRunner(folder, confirm_command=lambda **kwargs: True)
             with self.assertRaises(CommandAccessError):
                 runner.run(["python", "-c", "print(1)"])
+
+    def test_confirmation_interrupt_cancels_without_starting_process(self):
+        with TemporaryDirectory() as folder:
+            def interrupted(command, workspace):
+                raise KeyboardInterrupt()
+
+            runner = CommandRunner(folder, confirm_command=interrupted)
+            with patch("lz_ai.commands.shutil.which", return_value="/usr/bin/python"), patch(
+                "lz_ai.commands.subprocess.run"
+            ) as run:
+                result = runner.run(["python", "-m", "unittest"])
+            run.assert_not_called()
+            self.assertFalse(result["approved"])
 
 
 if __name__ == "__main__":
