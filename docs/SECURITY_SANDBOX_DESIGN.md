@@ -87,7 +87,7 @@ Essa prova é deliberadamente estreita: o workspace é criado pelo próprio test
 - Conceder acesso somente de leitura aos binários/runtime e bibliotecas estritamente necessários.
 - Conceder leitura/escrita ao workspace escolhido e ao diretório temporário da execução, sem abrir o perfil do usuário.
 - Confirmar bloqueio de rede de saída e entrada por padrão.
-- Associar o processo a um Job Object com limites e encerramento de todos os processos descendentes.
+- Associar o processo a um Job Object com limites e encerramento de todos os processos descendentes. A prova atual de CI deve incluir ao menos uma árvore simples pai/filho e verificar ambos os términos; cenários mais complexos ainda exigem testes adversariais.
 - Se o runtime Python instalado não puder ser usado com segurança dentro do contêiner, preparar um runtime dedicado e mínimo; não ampliar permissões para fazer o teste passar.
 
 A implementação pode exigir um pequeno helper nativo (C/C++ ou Rust) para as APIs de criação de processo e atributos de segurança. Não simular AppContainer com apenas diretório temporário, usuário comum, diretório de trabalho ou Job Object.
