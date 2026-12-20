@@ -8,6 +8,7 @@ from lz_ai.voice import (
     VoiceStateError,
     VoiceStateMachine,
     split_speech_chunks,
+    take_ready_speech_chunks,
 )
 
 
@@ -75,6 +76,22 @@ class SpeechChunkTests(unittest.TestCase):
         chunks = split_speech_chunks("um dois tres quatro cinco seis", max_chars=10)
         self.assertEqual(chunks, ["um dois", "tres", "quatro", "cinco seis"])
         self.assertTrue(all(len(chunk) <= 10 for chunk in chunks))
+
+    def test_streaming_extractor_returns_only_complete_sentences(self):
+        from lz_ai.voice import take_ready_speech_chunks
+
+        chunks, remainder = take_ready_speech_chunks("Olá. Como vai")
+        self.assertEqual(chunks, ["Olá."])
+        self.assertEqual(remainder, "Como vai")
+
+    def test_streaming_extractor_splits_long_unpunctuated_text(self):
+        from lz_ai.voice import take_ready_speech_chunks
+
+        chunks, remainder = take_ready_speech_chunks(
+            "um dois tres quatro cinco seis sete", max_chars=10
+        )
+        self.assertEqual(chunks, ["um dois", "tres"])
+        self.assertEqual(remainder, "quatro cinco seis sete")
 
     def test_empty_text_returns_no_chunks(self):
         self.assertEqual(split_speech_chunks("  \n "), [])
