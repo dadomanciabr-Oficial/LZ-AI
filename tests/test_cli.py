@@ -132,7 +132,7 @@ class LocalModelSetupTests(unittest.TestCase):
         save.assert_called_once_with(
             "http://localhost:11434", "qwen2.5-coder:7b"
         )
-        self.assertIn("não salva", output.getvalue().lower())
+        self.assertIn("somente o endereço local", output.getvalue().lower())
 
     def test_model_setup_rejects_remote_endpoint(self):
         output = StringIO()
