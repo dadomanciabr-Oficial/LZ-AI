@@ -47,12 +47,26 @@ class LocalVoiceIO:
             raise VoiceAudioError("Taxa de amostragem não suportada.")
         if not 100 <= threshold <= 10_000 or not 100 <= barge_in_threshold <= 10_000:
             raise VoiceAudioError("Limiar de áudio inválido.")
+        timing = {
+            "silence_seconds": silence_seconds,
+            "max_utterance_seconds": max_utterance_seconds,
+            "listen_timeout_seconds": listen_timeout_seconds,
+        }
+        if any(not isinstance(value, (int, float)) or not math.isfinite(value) for value in timing.values()):
+            raise VoiceAudioError("Tempos de áudio precisam ser números finitos.")
+        if not 0.2 <= silence_seconds <= 3.0:
+            raise VoiceAudioError("silence_seconds precisa ficar entre 0.2 e 3.0.")
+        if not 1.0 <= max_utterance_seconds <= 120.0:
+            raise VoiceAudioError("max_utterance_seconds precisa ficar entre 1 e 120.")
+        if not 0.5 <= listen_timeout_seconds <= 300.0:
+            raise VoiceAudioError("listen_timeout_seconds precisa ficar entre 0.5 e 300.")
+
         self.sample_rate = sample_rate
         self.threshold = threshold
         self.barge_in_threshold = barge_in_threshold
-        self.silence_seconds = silence_seconds
-        self.max_utterance_seconds = max_utterance_seconds
-        self.listen_timeout_seconds = listen_timeout_seconds
+        self.silence_seconds = float(silence_seconds)
+        self.max_utterance_seconds = float(max_utterance_seconds)
+        self.listen_timeout_seconds = float(listen_timeout_seconds)
 
     @staticmethod
     def _resolve_executable(value: str) -> str:
@@ -109,8 +123,12 @@ class LocalVoiceIO:
             ) from exc
 
         wait_timeout = self.listen_timeout_seconds if timeout_seconds is None else timeout_seconds
-        if not isinstance(wait_timeout, (int, float)) or not math.isfinite(wait_timeout) or wait_timeout <= 0:
-            raise ValueError("timeout_seconds precisa ser um número positivo e finito.")
+        if (
+            not isinstance(wait_timeout, (int, float))
+            or not math.isfinite(wait_timeout)
+            or not 0.1 <= wait_timeout <= 300.0
+        ):
+            raise ValueError("timeout_seconds precisa ficar entre 0.1 e 300 segundos.")
 
         block_frames = 1024
         silence_blocks_required = max(

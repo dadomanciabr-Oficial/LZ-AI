@@ -2,7 +2,7 @@
 
 import unittest
 
-from lz_ai.voice_agent import _approval_command
+from lz_ai.voice_agent import _approval_command, _safe_text
 
 
 class VoiceAgentApprovalCommandTests(unittest.TestCase):
@@ -14,6 +14,11 @@ class VoiceAgentApprovalCommandTests(unittest.TestCase):
         for value in ("sim", "s", "aprovar abc123", "/aprovar", "/aprovar abc 123"):
             with self.subTest(value=value):
                 self.assertIsNone(_approval_command(value))
+
+
+    def test_terminal_output_removes_control_and_format_characters(self):
+        sample = "ok" + chr(27) + "[31m" + chr(0x200b) + "\npróximo"
+        self.assertEqual(_safe_text(sample), "ok[31m\npróximo")
 
 
 if __name__ == "__main__":
