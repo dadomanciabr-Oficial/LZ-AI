@@ -78,9 +78,9 @@ class AgentSession:
         """Obtém um evento da fila serial."""
         return self._tasks.get_event(timeout=timeout)
 
-    def cancel_active(self) -> bool:
-        """Solicita cancelamento cooperativo da tarefa ativa."""
-        return self._tasks.cancel_active()
+    # Cancelamento ativo ainda não é exposto aqui: WorkspaceAgent.run() e as
+    # chamadas HTTP/ferramentas atuais não aceitam um sinal de cancelamento.
+    # Sinalizar a fila sem conseguir interromper o agente daria uma falsa garantia.
 
     def cancel_pending(self) -> int:
         """Cancela as mensagens ainda não iniciadas."""
