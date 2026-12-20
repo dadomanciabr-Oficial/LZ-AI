@@ -32,6 +32,25 @@ class AudioHelperTests(unittest.TestCase):
                 barge_in_threshold=50,
             )
 
+    @patch.object(LocalVoiceIO, "_resolve_executable", return_value="fake-audio-tool")
+    @patch("pathlib.Path.is_file", return_value=True)
+    def test_constructor_rejects_invalid_audio_time_limits(self, is_file, resolve):
+        invalid_values = (
+            {"silence_seconds": 0},
+            {"silence_seconds": float("nan")},
+            {"max_utterance_seconds": 0.5},
+            {"max_utterance_seconds": float("inf")},
+            {"listen_timeout_seconds": 0},
+            {"listen_timeout_seconds": 301},
+        )
+        for options in invalid_values:
+            with self.subTest(options=options):
+                with self.assertRaises(VoiceAudioError):
+                    LocalVoiceIO(
+                        "whisper", "whisper.bin", "piper", "voice.onnx",
+                        **options,
+                    )
+
     @patch("lz_ai.audio.os.getenv")
     def test_from_env_reports_all_missing_settings(self, getenv):
         getenv.return_value = None
