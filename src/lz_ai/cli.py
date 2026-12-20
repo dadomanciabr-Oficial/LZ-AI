@@ -195,8 +195,13 @@ def run_voice_diagnostics() -> int:
         "LZ_AI_PIPER_MODEL": "modelo",
     }
     healthy = True
+    try:
+        configured = load_voice_config()
+    except VoiceAudioError as exc:
+        print(f"[ERRO] {exc}")
+        return 1
     for variable, kind in required.items():
-        value = os.getenv(variable) or load_voice_config().get(variable)
+        value = os.getenv(variable) or configured.get(variable)
         if not value:
             print(f"[FALTA] {variable}: variável não configurada.")
             healthy = False
