@@ -8,11 +8,12 @@
 - [ ] Executar testes em ambiente local do usuário.
 
 ## Fase 1 — Primeiro agente
-- [ ] Definir interface de adaptador de modelo.
-- [ ] Configurar credenciais localmente, sem commit de segredos.
-- [ ] Implementar conversa com contexto de projeto.
-- [ ] Criar ferramenta de leitura de arquivos com limites e logs.
+- [x] Implementar adaptador inicial para API compatível com OpenAI Chat Completions.
+- [x] Configurar credenciais por variáveis de ambiente, sem commit de segredos.
+- [x] Implementar conversa de texto com histórico durante a sessão.
+- [ ] Adicionar ferramenta de leitura de arquivos com limites e logs.
 - [ ] Criar ferramenta de edição com diff e confirmação.
+- [ ] Adicionar streaming e persistência opcional de conversas.
 
 ## Fase 2 — Desenvolvimento assistido
 - [ ] Terminal com lista de comandos permitidos e aprovação.
