@@ -32,7 +32,8 @@ _ALLOWED_TRANSITIONS: dict[VoiceState, set[VoiceState]] = {
         VoiceState.ERROR,
     },
     VoiceState.SPEAKING: {
-        VoiceState.LISTENING, VoiceState.INTERRUPTED, VoiceState.ERROR,
+        VoiceState.THINKING, VoiceState.LISTENING,
+        VoiceState.INTERRUPTED, VoiceState.ERROR,
     },
     VoiceState.INTERRUPTED: {VoiceState.LISTENING, VoiceState.THINKING, VoiceState.IDLE},
     VoiceState.ERROR: {VoiceState.IDLE},
