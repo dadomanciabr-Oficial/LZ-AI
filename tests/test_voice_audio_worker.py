@@ -47,12 +47,12 @@ class VoiceAudioWorkerTests(unittest.TestCase):
         worker = _VoiceAudioWorker(voice_io)
         worker.start()
         try:
-            kind, transcript = worker.events.get(timeout=1)
-            self.assertEqual((kind, transcript), ("transcript", "mensagem de voz"))
+            event = worker.events.get(timeout=1)
+            self.assertEqual(event, ("transcript", "mensagem de voz", None))
 
             worker.speak("resposta")
-            kind, interruption = worker.events.get(timeout=1)
-            self.assertEqual((kind, interruption), ("spoken", "pare"))
+            event = worker.events.get(timeout=1)
+            self.assertEqual(event, ("spoken", "pare", None))
             self.assertFalse(voice_io.overlap)
         finally:
             worker.close()
@@ -79,7 +79,7 @@ class VoiceAudioWorkerTests(unittest.TestCase):
                 voice_io.spoken,
                 ["Primeira frase.", "Segunda frase!", "Terceira frase?"],
             )
-            self.assertEqual(worker.events.get(timeout=1), ("spoken", None))
+            self.assertEqual(worker.events.get(timeout=1), ("spoken", None, None))
             self.assertFalse(voice_io.overlap)
         finally:
             worker.close()
@@ -100,7 +100,7 @@ class VoiceAudioWorkerTests(unittest.TestCase):
         try:
             worker.speak("Primeira frase. Segunda frase. Terceira frase.")
             self.assertEqual(
-                worker.events.get(timeout=1), ("spoken", "pode parar")
+                worker.events.get(timeout=1), ("spoken", "pode parar", None)
             )
             self.assertEqual(voice_io.spoken, ["Primeira frase."])
         finally:
@@ -119,7 +119,7 @@ class VoiceAudioWorkerTests(unittest.TestCase):
         try:
             self.assertEqual(
                 worker.events.get(timeout=1),
-                ("error", "microfone indisponível"),
+                ("error", "microfone indisponível", None),
             )
         finally:
             worker.close()
