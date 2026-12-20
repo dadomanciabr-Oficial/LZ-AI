@@ -46,4 +46,4 @@
 - [x] Remoção de variáveis de ambiente comuns de segredos antes de iniciar o processo filho.
 - [ ] Melhorar o limite de memória/armazenamento da saída capturada.
 - [ ] Avaliar isolamento real de processos por sistema operacional (sandbox), sem confundir diretório de trabalho com isolamento.
-- [ ] Expandir comandos de build após testes de segurança e compatibilidade.
+- [ ] Expandir comandos de build para outras linguagens após testes de segurança e compatibilidade.
