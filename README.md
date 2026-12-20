@@ -33,13 +33,13 @@ No Linux/macOS, crie e ative o ambiente virtual com `python3 -m venv .venv` e o 
 Configure `LZ_AI_BASE_URL`, `LZ_AI_MODEL` e, para provedores remotos, `LZ_AI_API_KEY`. Veja [docs/MODELS.md](docs/MODELS.md).
 
 - `lz-ai --chat`: conversa sem acessar arquivos.
-- `lz-ai --agent --workspace "C:\\caminho\\do\\projeto"`: agente que lista, lê e propõe edições. Cada edição mostra um diff e exige confirmação no terminal.
+- `lz-ai --agent --workspace "C:\\caminho\\do\\projeto"`: agente que lista, lê, propõe edições e solicita comandos predefinidos. Edições e comandos exigem confirmação no terminal.
 
 O modo agente exige um modelo/provedor com suporte a chamadas de ferramentas. Chamadas remotas podem gerar cobrança; o conteúdo dos arquivos lidos é enviado ao provedor configurado. Não salve chaves de API no repositório.
 
 ## Estado atual
 
-A LZ AI já possui conversa, leitura de projetos e edição de arquivos com aprovação. Ela ainda não executa comandos, controla mouse/teclado, navega na rede ou processa anexos multimídia. Esses recursos serão adicionados em etapas, com permissões explícitas e testes.
+A LZ AI já possui conversa, leitura e edição de projetos com aprovação, além de uma primeira execução controlada de testes Python e consultas Git. Os comandos disponíveis são limitados, executados sem shell e exigem confirmação no terminal. A execução de código do próprio projeto ainda pode acessar recursos do sistema; o workspace define o diretório de trabalho, não uma sandbox. A LZ AI ainda não controla mouse/teclado, navega na rede ou processa anexos multimídia.
 
 ## Licenças e referências
 

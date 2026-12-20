@@ -37,3 +37,13 @@
 - [ ] Empacotamento Windows.
 - [ ] Empacotamento Linux.
 - [ ] Build e testes nativos macOS.
+
+
+## Execução de comandos — primeira versão
+- [x] Execução sem shell e com lista de comandos predefinidos.
+- [x] Aprovação explícita no terminal para cada comando.
+- [x] Timeout de 120 segundos por padrão e limite de 10 comandos por sessão.
+- [x] Remoção de variáveis de ambiente comuns de segredos antes de iniciar o processo filho.
+- [ ] Melhorar o limite de memória/armazenamento da saída capturada.
+- [ ] Avaliar isolamento real de processos por sistema operacional (sandbox), sem confundir diretório de trabalho com isolamento.
+- [ ] Expandir comandos de build para outras linguagens após testes de segurança e compatibilidade.

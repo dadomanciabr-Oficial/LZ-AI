@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 from typing import Any, Callable
 
+from lz_ai.commands import CommandAccessError, CommandRunner
 from lz_ai.filesystem import FileAccessError, WorkspaceFiles
 from lz_ai.model import ModelError, OpenAICompatibleModel
 
@@ -64,6 +65,25 @@ TOOLS: list[dict[str, Any]] = [
             },
         },
     },
+    {
+        "type": "function",
+        "function": {
+            "name": "run_project_command",
+            "description": "Solicita um comando predefinido de teste, build ou consulta Git. O usuário precisa aprová-lo no terminal.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "command": {
+                        "type": "array",
+                        "items": {"type": "string"},
+                        "description": "Argumentos separados, sem shell. Exemplo: python, -m, unittest.",
+                    },
+                },
+                "required": ["command"],
+                "additionalProperties": False,
+            },
+        },
+    },
 ]
 
 
@@ -76,6 +96,7 @@ class WorkspaceAgent:
         files: WorkspaceFiles,
         *,
         confirm_edit: Callable[[str, str], bool] | None = None,
+        command_runner: CommandRunner | None = None,
         max_tool_rounds: int = 5,
     ) -> None:
         if max_tool_rounds < 1:
@@ -83,6 +104,7 @@ class WorkspaceAgent:
         self.model = model
         self.files = files
         self.confirm_edit = confirm_edit
+        self.command_runner = command_runner
         self.max_tool_rounds = max_tool_rounds
 
     def _run_tool(self, name: str, arguments: dict[str, Any]) -> str:
@@ -124,6 +146,15 @@ class WorkspaceAgent:
                     ensure_ascii=False,
                 )
 
+            if name == "run_project_command":
+                command = arguments.get("command")
+                if not isinstance(command, list) or not all(isinstance(part, str) for part in command):
+                    return "Erro: command precisa ser uma lista de argumentos de texto."
+                if self.command_runner is None:
+                    return "Execução bloqueada: não existe executor com aprovação local configurado."
+                result = self.command_runner.run(command)
+                return json.dumps(result, ensure_ascii=False)
+
             if name == "edit_project_file":
                 path = arguments.get("path")
                 new_content = arguments.get("content")
@@ -149,7 +180,7 @@ class WorkspaceAgent:
                 )
                 return f"Arquivo atualizado após confirmação: {path}."
             return f"Erro: ferramenta não permitida: {name}"
-        except (FileAccessError, ValueError) as exc:
+        except (FileAccessError, CommandAccessError, ValueError) as exc:
             return f"Erro ao acessar o workspace: {exc}"
 
     def run(self, messages: list[dict[str, Any]]) -> str:
