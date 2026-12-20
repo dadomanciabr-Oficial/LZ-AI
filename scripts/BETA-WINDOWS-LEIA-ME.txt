@@ -26,7 +26,7 @@ INCLUIDO NESTA BETA
 - Interface desktop escura com conversa central.
 - Agente de projeto com historico de conversa e fila serial.
 - Painel lateral que lista arquivos do workspace.
-- Opcao de abrir arquivos e salvar uma copia em outro local.
+- Opcao de abrir arquivos e salvar uma copia em outro local.\n- Exportacao do projeto inteiro em ZIP, preservando arquivos binarios visiveis.
 - Pedido de autorizacao antes de salvar alteracoes em arquivos.
 - Ferramentas CLI de diagnostico como alternativa.
 
