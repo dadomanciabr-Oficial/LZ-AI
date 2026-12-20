@@ -138,7 +138,7 @@ bool create_external_canary(std::wstring& path) {
 
 int wmain(int argc, wchar_t* argv[]) {
     // O filho precisa usar o workspace autorizado e ser bloqueado fora dele.
-    if (argc == 7 && std::wstring(argv[1]) == L"--try-access") {
+    if (argc == 8 && std::wstring(argv[1]) == L"--try-access") {
         const std::wstring workspace_file = std::wstring(argv[2]) + L"\\inside.txt";
         Handle inside_file(CreateFileW(workspace_file.c_str(), GENERIC_WRITE, 0, nullptr,
                                        CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr));
@@ -194,6 +194,11 @@ int wmain(int argc, wchar_t* argv[]) {
             return 51;
         }
 
+        Handle unapproved_read(CreateFileW(argv[6], GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr));
+        if (unapproved_read) return 55;
+        error = GetLastError();
+        if (error != ERROR_ACCESS_DENIED) { print_error(L"leitura em diretório não autorizado", error); return 56; }
+
         WSADATA winsock_data{};
         if (WSAStartup(MAKEWORD(2, 2), &winsock_data) != 0) return 60;
         SOCKET probe = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
@@ -206,7 +211,7 @@ int wmain(int argc, wchar_t* argv[]) {
         sockaddr_in target{};
         target.sin_family = AF_INET;
         target.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
-        const unsigned long requested_port = std::wcstoul(argv[6], nullptr, 10);
+        const unsigned long requested_port = std::wcstoul(argv[7], nullptr, 10);
         if (requested_port == 0 || requested_port > 65535) {
             closesocket(probe);
             WSACleanup();
@@ -289,6 +294,8 @@ int wmain(int argc, wchar_t* argv[]) {
     std::wstring read_canary_path;
     std::wstring write_canary_path;
     std::wstring delete_canary_path;
+    std::wstring unapproved_directory_path;
+    std::wstring unapproved_file_path;
     SOCKET loopback_listener = INVALID_SOCKET;
     bool winsock_started = false;
     auto cleanup = [&]() {
@@ -313,6 +320,8 @@ int wmain(int argc, wchar_t* argv[]) {
                 print_error(L"DeleteFileW (canário)");
             }
         }
+        if (!unapproved_file_path.empty() && !DeleteFileW(unapproved_file_path.c_str()) && GetLastError() != ERROR_FILE_NOT_FOUND) print_error(L"DeleteFileW (não autorizado)");
+        if (!unapproved_directory_path.empty() && !RemoveDirectoryW(unapproved_directory_path.c_str()) && GetLastError() != ERROR_PATH_NOT_FOUND) print_error(L"RemoveDirectoryW (não autorizado)");
         const HRESULT delete_result = DeleteAppContainerProfile(profile_name.c_str());
         if (FAILED(delete_result)) {
             const DWORD error = HRESULT_FACILITY(delete_result) == FACILITY_WIN32
@@ -333,6 +342,19 @@ int wmain(int argc, wchar_t* argv[]) {
         cleanup();
         return 1;
     }
+
+    wchar_t temp_directory[MAX_PATH] = {};
+    const DWORD temp_length = GetTempPathW(MAX_PATH, temp_directory);
+    wchar_t unapproved_path[MAX_PATH] = {};
+    if (temp_length == 0 || temp_length >= MAX_PATH || !GetTempFileNameW(temp_directory, L"LZU", 0, unapproved_path) || !DeleteFileW(unapproved_path) || !CreateDirectoryW(unapproved_path, nullptr)) { print_error(L"CreateDirectoryW (não autorizado)"); cleanup(); return 1; }
+    unapproved_directory_path = unapproved_path;
+    unapproved_file_path = unapproved_directory_path + L"\\private.txt";
+    Handle private_file(CreateFileW(unapproved_file_path.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr));
+    if (!private_file) { print_error(L"CreateFileW (arquivo privado)"); cleanup(); return 1; }
+    constexpr char private_marker[] = "LZAI_PRIVATE_CANARY";
+    DWORD private_written = 0;
+    if (!WriteFile(private_file.get(), private_marker, sizeof(private_marker) - 1, &private_written, nullptr) || private_written != sizeof(private_marker) - 1) { print_error(L"WriteFile (arquivo privado)"); cleanup(); return 1; }
+    private_file = Handle{};
 
     WSADATA winsock_data{};
     const int winsock_result = WSAStartup(MAKEWORD(2, 2), &winsock_data);
@@ -385,7 +407,7 @@ int wmain(int argc, wchar_t* argv[]) {
     std::wstring command_line =
         L"\"" + executable + L"\" --try-access \"" + workspace_path +
         L"\" \"" + read_canary_path + L"\" \"" + write_canary_path +
-        L"\" \"" + delete_canary_path + L"\" " + listener_port;
+        L"\" \"" + delete_canary_path + L"\" \"" + unapproved_file_path + L"\" " + listener_port;
 
     SECURITY_CAPABILITIES security_capabilities{};
     security_capabilities.AppContainerSid = appcontainer_sid;
