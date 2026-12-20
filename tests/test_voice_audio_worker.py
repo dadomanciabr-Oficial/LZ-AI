@@ -1,6 +1,5 @@
 """Testes do worker serial de áudio do agente."""
 
-import queue
 import threading
 import time
 import unittest
