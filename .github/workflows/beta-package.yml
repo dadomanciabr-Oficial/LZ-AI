@@ -67,7 +67,8 @@ jobs:
           Copy-Item dist\\*.whl $package
           Copy-Item scripts\\install-beta.ps1 $package
           Copy-Item scripts\\BETA-WINDOWS-LEIA-ME.txt $package
-          Copy-Item scripts\\run-lz-ai.cmd $package\n          Copy-Item scripts\\run-lz-ai-cli.cmd $package
+          Copy-Item scripts\\run-lz-ai.cmd $package
+          Copy-Item scripts\\run-lz-ai-cli.cmd $package
 
       - name: Testar instalador em pasta limpa
         shell: pwsh
