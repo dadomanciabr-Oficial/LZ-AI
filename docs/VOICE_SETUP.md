@@ -10,7 +10,7 @@ O modo de voz inicial usa ferramentas locais e não envia gravações de áudio 
 - Sintetiza a resposta com Piper e reproduz pelo dispositivo padrão.
 - Funciona com `--chat --voice` ou `--agent --voice`.
 
-**Limitação conhecida:** esta primeira entrega é de conversação por turnos, não full-duplex. O LZ-AI escuta, processa e fala; durante a reprodução ainda não interrompe a própria fala para ouvir você. Interrupção/barge-in e resposta falada incremental serão etapas seguintes.
+**Interrupção por voz:** durante a reprodução, o LZ-AI mantém o microfone aberto em modo duplex. Ao detectar sua voz, interrompe a reprodução, transcreve o que você disse e responde ao novo pedido. Use fones de ouvido para reduzir o risco de o microfone captar a própria voz do assistente. A detecção usa limiar de volume ajustável; não há cancelamento acústico de eco avançado nesta versão. A resposta ainda é sintetizada após o modelo concluir o turno, sem TTS incremental frase a frase.
 
 ## 1. Instalar a dependência de áudio
 
@@ -51,13 +51,14 @@ $env:LZ_AI_PIPER = "C:\Ferramentas\piper\piper.exe"
 $env:LZ_AI_PIPER_MODEL = "C:\Modelos\voz-pt_BR.onnx"
 ```
 
-Opcionalmente, ajuste a sensibilidade do microfone. O valor padrão é 500:
+Opcionalmente, ajuste a sensibilidade do microfone. O valor padrão é 500 para a escuta normal e 1200 para detectar interrupções durante a fala:
 
 ```powershell
 $env:LZ_AI_VOICE_THRESHOLD = "500"
+$env:LZ_AI_BARGE_IN_THRESHOLD = "1200"
 ```
 
-Se o microfone não detectar sua voz, experimente valores menores; se captar ruído constante, experimente valores maiores.
+Se o microfone não detectar sua voz, experimente valores menores; se captar ruído constante ou a voz do próprio assistente, experimente valores maiores. Fones de ouvido ajudam a evitar eco acústico.
 
 ## 5. Configurar o modelo de linguagem
 
@@ -88,7 +89,7 @@ Diga "sair" para encerrar a sessão ou use Ctrl+C. No modo agente, as mesmas con
 
 ## Privacidade e solução de problemas
 
-- A captura é ativada somente quando o modo `--voice` está em execução.
+- A captura é ativada somente quando o modo `--voice` está em execução; durante a fala do assistente, o microfone também monitora interrupções.
 - Áudio temporário é mantido em pasta temporária e removido ao fim da transcrição/síntese.
 - O LZ-AI não grava um histórico de áudio.
 - Se o módulo `sounddevice` estiver ausente, instale `pip install -e ".[voice]"`.

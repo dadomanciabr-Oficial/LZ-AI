@@ -25,6 +25,14 @@ class VoiceStateMachineTests(unittest.TestCase):
         ):
             self.assertEqual(machine.transition(state), state)
 
+    def test_interruption_can_return_to_thinking(self):
+        machine = VoiceStateMachine()
+        machine.transition(VoiceState.LISTENING)
+        machine.transition(VoiceState.THINKING)
+        machine.transition(VoiceState.SPEAKING)
+        machine.transition(VoiceState.INTERRUPTED)
+        self.assertEqual(machine.transition(VoiceState.THINKING), VoiceState.THINKING)
+
     def test_rejects_skipping_required_state(self):
         machine = VoiceStateMachine()
         with self.assertRaises(VoiceStateError):
