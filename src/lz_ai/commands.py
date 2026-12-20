@@ -7,6 +7,7 @@ from pathlib import Path
 import re
 import shutil
 import subprocess
+import unicodedata
 from typing import Callable, Sequence
 
 
@@ -72,7 +73,7 @@ def _allowed(argv: list[str]) -> bool:
 def _safe_output(value: str, limit: int) -> tuple[str, bool]:
     cleaned = "".join(
         char for char in value
-        if char in "\n\r\t" or (ord(char) >= 32 and ord(char) != 127)
+        if char in "\n\r\t" or unicodedata.category(char) not in {"Cc", "Cf", "Cs"}
     )
     return cleaned[:limit], len(cleaned) > limit
 
