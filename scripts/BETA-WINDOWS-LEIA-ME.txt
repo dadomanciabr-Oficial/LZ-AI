@@ -1,8 +1,9 @@
-LZ-AI — PACOTE BETA PARA WINDOWS 11
+LZ-AI — PRIMEIRA BETA GRAFICA PARA WINDOWS 11
 
 REQUISITOS
 - Windows 11.
 - Python 3.11 ou superior instalado e disponivel no PATH.
+- Python com Tkinter/Tcl instalado.
 - Internet durante a instalacao para preparar o ambiente Python.
 
 INSTALACAO
@@ -10,24 +11,35 @@ INSTALACAO
 2. Abra o PowerShell nessa pasta.
 3. Execute:
    powershell -ExecutionPolicy Bypass -File .\install-beta.ps1
-4. Ao terminar, o programa fica instalado em:
+4. O programa sera instalado em:
    %LOCALAPPDATA%\Programs\LZ-AI
 
 COMO ABRIR
-No PowerShell:
-   & "$env:LOCALAPPDATA\Programs\LZ-AI\LZ-AI.cmd" --help
+- Abra o atalho LZ-AI criado no menu Iniciar para iniciar sem janela de terminal.
+- Execute LZ-AI.cmd para abrir a interface pelo terminal.
+- Execute LZ-AI-CLI.cmd para usar as ferramentas de terminal.
+- Na interface, escolha Configuracoes para informar o endereco local do Ollama e o nome exato de um modelo ja instalado.
+- Escolha Abrir projeto para selecionar a pasta na qual o agente podera trabalhar.
 
-O QUE ESTA INCLUIDO
-- Pacote Python da LZ-AI e comandos de diagnostico.
-- O instalador cria um ambiente Python isolado para a aplicacao.
-- O instalador nao baixa modelos de IA, nao instala Ollama e nao configura microfone.
+INCLUIDO NESTA BETA
+- Tela de abertura com identidade visual LZ-AI.
+- Interface desktop escura com conversa central.
+- Agente de projeto com historico de conversa, fila serial e botao para solicitar o cancelamento da tarefa ativa.
+- Painel lateral que lista arquivos do workspace.
+- Opcao de abrir arquivos e salvar uma copia em outro local.
+- Exportacao do projeto inteiro em ZIP, preservando arquivos binarios visiveis.
+- Pedido de autorizacao antes de salvar alteracoes em arquivos.
+- Ferramentas CLI de diagnostico como alternativa.
 
-IMPORTANTE
-- Esta e uma versao Beta de testes.
-- Para conversar, configure separadamente um modelo local Ollama ou um provedor compativel.
-- O modo agente pode ler arquivos dentro do workspace escolhido e pede confirmacao antes de editar.
-- A execucao de comandos permanece bloqueada quando nao existe sandbox validado.
-- O executor atual nao e uma sandbox de isolamento: comandos aprovados ainda podem acessar recursos permitidos a sua conta do Windows.
-- Nao use a Beta com projetos ou dados sensiveis sem compreender essas limitacoes.
-- Voz e dependencias opcionais podem exigir configuracao adicional.
-- O LZ-AI nao baixa nem executa binarios de voz automaticamente.
+LIMITACOES CONHECIDAS
+- Esta Beta ainda nao instala Ollama nem baixa modelos automaticamente.
+- Voz local, Whisper.cpp e Piper ainda exigem configuracao separada e nao estao integrados aos controles desta interface.
+- O painel lateral lista arquivos existentes no workspace; a criacao de arquivos binarios de imagem e video ainda nao e suportada pelas ferramentas do agente.
+- A execucao de comandos permanece bloqueada sem sandbox validada.
+- O instalador exige Python com Tkinter e internet para preparar o ambiente Python.
+
+SEGURANCA
+- O agente so deve operar dentro da pasta de projeto escolhida.
+- Alteracoes em arquivos exigem confirmacao explicita.
+- Conteudo de arquivos e tratado como dado nao confiavel.
+- Nao use a Beta com projetos ou dados sensiveis sem compreender suas limitacoes.

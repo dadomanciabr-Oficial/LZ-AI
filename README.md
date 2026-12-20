@@ -35,6 +35,10 @@ pip install -e .
 lz-ai --help
 ```
 
+## Primeira Beta gráfica para Windows
+
+A primeira interface desktop usa Tkinter (incluído na distribuição padrão do Python para Windows), com tela de abertura, conversa central, seleção de workspace, aprovações em janela e painel lateral de arquivos. Execute `lz-ai --gui` ou use o atalho LZ-AI criado no menu Iniciar pelo instalador. O painel permite listar, abrir e salvar cópias de arquivos individuais, além de exportar o projeto em ZIP. A conversa também oferece um botão para solicitar o cancelamento da tarefa ativa. A Beta inicial ainda exige Ollama/modelo previamente instalados e configurados; voz na interface e instalação automática do Ollama ficam para atualizações posteriores. As ferramentas atuais do agente ainda não geram arquivos binários de imagem/vídeo.
+
 ## Modos de uso
 
 Configure `LZ_AI_BASE_URL`, `LZ_AI_MODEL` e, para provedores remotos, `LZ_AI_API_KEY`. Veja [docs/MODELS.md](docs/MODELS.md).
