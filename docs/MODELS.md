@@ -40,6 +40,7 @@ A compatibilidade com chamadas de ferramentas varia conforme a versão do Ollama
 - `list_project_files`: lista até 100 arquivos, sem incluir itens ocultos por padrão.
 - `read_project_file`: lê arquivos de texto UTF-8 com limite de 200 KB por chamada.
 - Caminhos são limitados ao workspace informado em `--workspace`.
+- Arquivos ocultos e nomes comuns de credenciais/chaves privadas são bloqueados.
 - O agente não possui ferramenta de escrita, terminal, rede ou controle de mouse/teclado.
 
 ## Privacidade e limites
