@@ -107,6 +107,9 @@ class SerialTaskQueue:
 
     def close(self, *, wait: bool = True, cancel_pending: bool = True) -> None:
         """Impede novas tarefas e encerra o worker após o trabalho permitido."""
+        if threading.current_thread() is self._worker:
+            raise RuntimeError("O worker não pode encerrar a própria fila.")
+        enqueue_stop = False
         with self._lock:
             if self._closed:
                 worker = self._worker
@@ -124,9 +127,13 @@ class SerialTaskQueue:
                                 TaskEvent(task.task_id, TaskEventKind.CANCELLED)
                             )
                         self._pending.task_done()
-                self._pending.put_nowait(None)
+                enqueue_stop = True
                 worker = self._worker
-        if wait and threading.current_thread() is not worker:
+        if enqueue_stop:
+            # Fora do lock: com cancel_pending=False, a fila pode estar cheia
+            # e o worker precisa continuar livre para consumir seus itens.
+            self._pending.put(None)
+        if wait:
             worker.join()
 
     def _work(self) -> None:
