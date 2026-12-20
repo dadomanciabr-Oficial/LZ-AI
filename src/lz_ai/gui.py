@@ -165,6 +165,13 @@ class LZAIDesktop:
                                      relief="flat", font=("Segoe UI", 10, "bold"),
                                      padx=16, pady=10, cursor="hand2")
         self.send_button.pack()
+        self.cancel_button = tk.Button(
+            controls, text="Parar tarefa", command=self._cancel_active,
+            bg="#3a1d2a", fg="#ff9aaa", activebackground="#572536",
+            activeforeground="white", relief="flat", font=("Segoe UI", 9, "bold"),
+            padx=16, pady=7, cursor="hand2", state="disabled",
+        )
+        self.cancel_button.pack(fill="x", pady=(6, 0))
         tk.Label(center, text="Enter para nova linha • Ctrl + Enter para enviar",
                  fg=MUTED, bg=BG, font=("Segoe UI", 8)).pack(anchor="e", pady=5)
 
@@ -310,6 +317,14 @@ class LZAIDesktop:
         self.chat.configure(state="disabled")
         self._append("system", "Nova conversa iniciada. O workspace atual foi mantido.")
 
+    def _cancel_active(self) -> None:
+        if not self.active or self.session is None:
+            return
+        if self.session.cancel_active():
+            self.cancel_button.configure(state="disabled")
+            self._set_status("CANCELANDO", "#fbbf24")
+            self._append("system", "Pedido de cancelamento enviado. A tarefa pode levar um instante para parar.")
+
     def _send(self) -> None:
         prompt = self.prompt.get("1.0", "end").strip()
         if not prompt:
@@ -331,6 +346,7 @@ class LZAIDesktop:
         self._append("user", prompt)
         self.active = True
         self.send_button.configure(state="disabled")
+        self.cancel_button.configure(state="normal")
         self._set_status("TRABALHANDO", "#fbbf24")
 
     def _poll(self) -> None:
@@ -368,17 +384,20 @@ class LZAIDesktop:
                     self._append("assistant", str(event.result))
                     self.active = False
                     self.send_button.configure(state="normal")
+                    self.cancel_button.configure(state="disabled")
                     self._set_status("CONECTADO", GREEN)
                     self._refresh_files()
                 elif event.kind == TaskEventKind.FAILED:
                     self._append("system", "Erro: " + (event.error or "falha desconhecida"))
                     self.active = False
                     self.send_button.configure(state="normal")
+                    self.cancel_button.configure(state="disabled")
                     self._set_status("ERRO NA TAREFA", "#fb7185")
                 elif event.kind == TaskEventKind.CANCELLED:
                     self._append("system", "Tarefa cancelada.")
                     self.active = False
                     self.send_button.configure(state="normal")
+                    self.cancel_button.configure(state="disabled")
                     self._set_status("CONECTADO", GREEN)
         self.root.after(120, self._poll)
 
