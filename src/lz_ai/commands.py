@@ -61,12 +61,6 @@ def _allowed(argv: list[str]) -> bool:
             return rest in (["--stat", "HEAD"], ["--oneline", "--no-patch", "HEAD"])
         return False
 
-    if executable == "dotnet":
-        return args in (["test"], ["build"], ["--info"], ["--list-sdks"], ["--list-runtimes"])
-    if executable == "cargo":
-        return args in (["test"], ["check"], ["build"])
-    if executable == "go":
-        return args in (["test", "./..."], ["vet", "./..."], ["build", "./..."])
     return False
 
 
@@ -152,6 +146,14 @@ class CommandRunner:
             }
             and not key.upper().startswith(("GIT_CONFIG_KEY_", "GIT_CONFIG_VALUE_"))
         }
+        env.update({
+            "GIT_CONFIG_COUNT": "1",
+            "GIT_CONFIG_KEY_0": "core.fsmonitor",
+            "GIT_CONFIG_VALUE_0": "false",
+            "GIT_OPTIONAL_LOCKS": "0",
+            "GIT_TERMINAL_PROMPT": "0",
+            "GIT_PAGER": "cat",
+        })
         try:
             result = subprocess.run(
                 argv,
