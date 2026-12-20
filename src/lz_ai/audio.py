@@ -28,7 +28,11 @@ def voice_config_path() -> Path:
     local_app_data = os.getenv("LOCALAPPDATA")
     if os.name == "nt" and local_app_data:
         return Path(local_app_data) / "LZ-AI" / "voice.json"
-    return Path.home() / ".config" / "lz-ai" / "voice.json"
+    try:
+        home = Path.home()
+    except RuntimeError:
+        home = Path.cwd()
+    return home / ".config" / "lz-ai" / "voice.json"
 
 
 def load_voice_config() -> dict[str, str]:
