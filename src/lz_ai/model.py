@@ -7,6 +7,8 @@ from __future__ import annotations
 
 import json
 import os
+from pathlib import Path
+from urllib.parse import urlsplit
 from dataclasses import dataclass
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
@@ -15,6 +17,74 @@ from typing import Any, Iterator
 
 class ModelError(RuntimeError):
     """Falha ao comunicar com o provedor de IA."""
+
+
+def model_config_path() -> Path:
+    """Arquivo por usuário para preferências locais de modelo, sem credenciais."""
+    local_app_data = os.getenv("LOCALAPPDATA")
+    if os.name == "nt" and local_app_data:
+        return Path(local_app_data) / "LZ-AI" / "model.json"
+    try:
+        home = Path.home()
+    except RuntimeError:
+        home = Path.cwd()
+    return home / ".config" / "lz-ai" / "model.json"
+
+
+def is_local_endpoint(base_url: str) -> bool:
+    """Aceita apenas loopback HTTP para a configuração local sem chave."""
+    try:
+        parsed = urlsplit(base_url)
+        return (
+            parsed.scheme == "http"
+            and parsed.hostname in {"localhost", "127.0.0.1", "::1"}
+            and parsed.path in {"", "/", "/v1"}
+            and parsed.username is None
+            and parsed.password is None
+            and not parsed.query
+            and not parsed.fragment
+        )
+    except ValueError:
+        return False
+
+
+def load_model_preferences() -> dict[str, str]:
+    path = model_config_path()
+    if not path.is_file():
+        return {}
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as exc:
+        raise ModelError(f"Configuração local de modelo inválida em {path}.") from exc
+    if (
+        not isinstance(data, dict)
+        or set(data) != {"base_url", "model"}
+        or not all(isinstance(value, str) and value.strip() for value in data.values())
+        or not is_local_endpoint(data["base_url"])
+    ):
+        raise ModelError(f"Formato inválido na configuração local de modelo: {path}")
+    return data
+
+
+def save_model_preferences(base_url: str, model: str) -> Path:
+    if not is_local_endpoint(base_url) or not isinstance(model, str) or not model.strip():
+        raise ModelError("Informe um endereço local e um nome de modelo válido.")
+    normalized_url = base_url.rstrip("/")
+    if urlsplit(normalized_url).path in {"", "/"}:
+        normalized_url += "/v1"
+    path = model_config_path()
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        temporary = path.with_suffix(".json.tmp")
+        temporary.write_text(
+            json.dumps({"base_url": normalized_url, "model": model.strip()}, indent=2)
+            + "\n",
+            encoding="utf-8",
+        )
+        temporary.replace(path)
+    except OSError as exc:
+        raise ModelError(f"Não foi possível salvar a configuração local: {exc}") from exc
+    return path
 
 
 @dataclass(frozen=True, slots=True)
@@ -26,15 +96,20 @@ class ModelConfig:
 
     @classmethod
     def from_env(cls) -> "ModelConfig":
-        base_url = os.getenv("LZ_AI_BASE_URL", "https://api.openai.com/v1").rstrip("/")
-        model = os.getenv("LZ_AI_MODEL")
+        preferences = load_model_preferences()
+        base_url = (
+            os.getenv("LZ_AI_BASE_URL")
+            or preferences.get("base_url")
+            or "https://api.openai.com/v1"
+        ).rstrip("/")
+        model = os.getenv("LZ_AI_MODEL") or preferences.get("model")
         api_key = os.getenv("LZ_AI_API_KEY")
 
         if not model:
-            raise ModelError("Defina LZ_AI_MODEL com o nome do modelo que deseja utilizar.")
+            raise ModelError("Defina LZ_AI_MODEL ou execute lz-ai --model-setup.")
 
-        is_local = "localhost" in base_url or "127.0.0.1" in base_url
-        if not api_key and not is_local:
+        local = is_local_endpoint(base_url)
+        if not api_key and not local:
             raise ModelError(
                 "Defina LZ_AI_API_KEY. Para Ollama local, a chave pode ficar vazia."
             )
@@ -145,6 +220,33 @@ class OpenAICompatibleModel:
             raise ModelError(f"Provedor respondeu HTTP {exc.code}: {detail}") from exc
         except (URLError, TimeoutError, OSError) as exc:
             raise ModelError(f"Não foi possível conectar ao provedor: {exc}") from exc
+
+    def list_models(self) -> list[str]:
+        """Lista modelos instalados no endpoint local; não envia prompts."""
+        if not is_local_endpoint(self.config.base_url):
+            raise ModelError("A verificação de modelos só aceita um endpoint local.")
+        request = Request(
+            f"{self.config.base_url}/models",
+            headers={"Content-Type": "application/json"},
+            method="GET",
+        )
+        try:
+            with urlopen(request, timeout=min(self.config.timeout_seconds, 10)) as response:
+                result = json.loads(response.read().decode("utf-8"))
+        except HTTPError as exc:
+            raise ModelError(f"O servidor local respondeu HTTP {exc.code}.") from exc
+        except (URLError, TimeoutError, OSError) as exc:
+            raise ModelError(f"Não foi possível acessar o servidor local: {exc}") from exc
+        except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+            raise ModelError("O servidor local retornou uma lista de modelos inválida.") from exc
+        data = result.get("data") if isinstance(result, dict) else None
+        if not isinstance(data, list):
+            raise ModelError("O servidor local não retornou a lista OpenAI-compatible de modelos.")
+        names = []
+        for item in data:
+            if isinstance(item, dict) and isinstance(item.get("id"), str):
+                names.append(item["id"])
+        return names
 
     def reply(self, messages: list[dict[str, Any]]) -> str:
         message = self.complete(messages)
