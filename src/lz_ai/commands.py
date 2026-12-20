@@ -125,6 +125,11 @@ class CommandRunner:
         ):
             raise CommandAccessError("Argumentos inválidos ou excessivamente longos.")
         argv = list(command)
+        if argv[0].lower() == "git" and len(argv) > 1 and argv[1] == "diff":
+            # Evita que a configuração Git do usuário invoque diff externo/textconv.
+            for safety_flag in ("--no-ext-diff", "--no-textconv"):
+                if safety_flag not in argv:
+                    argv.append(safety_flag)
         if not _allowed(argv):
             raise CommandAccessError(
                 "Comando não permitido. Use apenas testes, builds e consultas Git predefinidas."
@@ -144,7 +149,7 @@ class CommandRunner:
         if self.commands_run >= self.max_commands_per_session:
             raise CommandAccessError("Limite de comandos desta sessão atingido.")
         try:
-            approved = self.confirm_command(list(command), self.workspace) if self.confirm_command else False
+            approved = self.confirm_command(list(argv), self.workspace) if self.confirm_command else False
         except (EOFError, KeyboardInterrupt):
             approved = False
         if not approved:
