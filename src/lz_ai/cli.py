@@ -69,7 +69,7 @@ def confirm_file_edit(path: str, diff: str) -> bool:
 def confirm_command(command: list[str], workspace: Path) -> bool:
     """Exibe o comando solicitado e exige aprovação explícita."""
     safe_command = [_safe_terminal_text(part) for part in command]
-    print("\\n" + "=" * 72)
+    print("\n" + "=" * 72)
     print("EXECUÇÃO SOLICITADA")
     print(f"Workspace: {_safe_terminal_text(str(workspace))}")
     print(f"Argumentos: {safe_command!r}")
