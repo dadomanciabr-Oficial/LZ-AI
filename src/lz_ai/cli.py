@@ -292,7 +292,7 @@ def _read_terminal_lines(incoming: queue.Queue[str | None]) -> None:
     """Único leitor de stdin; a coordenação nunca disputa input() com o agente."""
     while True:
         try:
-            line = input("\\nVocê: ")
+            line = input("\nVocê: ")
         except (EOFError, KeyboardInterrupt):
             incoming.put(None)
             return
@@ -326,7 +326,7 @@ def run_interactive_agent_session(
                 except queue.Empty:
                     break
                 pending_approvals[request.request_id] = request
-                print("\\n" + "=" * 72)
+                print("\n" + "=" * 72)
                 print("AUTORIZAÇÃO NECESSÁRIA — nenhuma alteração foi aplicada ainda.")
                 print(f"ID: {request.request_id}")
                 print(f"Tipo: {_safe_terminal_text(request.kind)}")
@@ -342,13 +342,13 @@ def run_interactive_agent_session(
                 except queue.Empty:
                     break
                 if event.kind == TaskEventKind.STARTED:
-                    print(f"\\n[Trabalhando] tarefa {event.task_id[:8]}")
+                    print(f"\n[Trabalhando] tarefa {event.task_id[:8]}")
                 elif event.kind == TaskEventKind.SUCCEEDED:
-                    print(f"\\nLZ AI: {_safe_terminal_text(str(event.result))}")
+                    print(f"\nLZ AI: {_safe_terminal_text(str(event.result))}")
                 elif event.kind == TaskEventKind.FAILED:
-                    print(f"\\n[Erro na tarefa {event.task_id[:8]}] {_safe_terminal_text(event.error or 'erro desconhecido')}")
+                    print(f"\n[Erro na tarefa {event.task_id[:8]}] {_safe_terminal_text(event.error or 'erro desconhecido')}")
                 elif event.kind == TaskEventKind.CANCELLED:
-                    print(f"\\n[Tarefa {event.task_id[:8]} cancelada]")
+                    print(f"\n[Tarefa {event.task_id[:8]} cancelada]")
 
             try:
                 prompt = incoming.get(timeout=0.05)
@@ -389,7 +389,7 @@ def run_interactive_agent_session(
             else:
                 print("Fila cheia: aguarde uma tarefa terminar antes de enviar outra.")
     except KeyboardInterrupt:
-        print("\\nEncerrando a sessão...")
+        print("\nEncerrando a sessão...")
     finally:
         broker.close()
         session.close(wait=True, cancel_pending=True)
@@ -512,9 +512,9 @@ def run_chat(
     print("Digite /sair para sair.")
     while True:
         try:
-            prompt = input("\\nVocê: ").strip()
+            prompt = input("\nVocê: ").strip()
         except (EOFError, KeyboardInterrupt):
-            print("\\nAté mais!")
+            print("\nAté mais!")
             return 0
         if prompt.lower() in {"/sair", "/exit", "/quit"}:
             print("Até mais!")
@@ -529,7 +529,7 @@ def run_chat(
             print(f"Erro na conexão: {exc}")
             continue
         messages.append({"role": "assistant", "content": answer})
-        print(f"\\nLZ AI: {_safe_terminal_text(answer)}")
+        print(f"\nLZ AI: {_safe_terminal_text(answer)}")
 
 
 def main() -> int:
