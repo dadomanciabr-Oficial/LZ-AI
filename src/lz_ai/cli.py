@@ -111,7 +111,7 @@ def run_chat(workspace: Path, *, agent_mode: bool = False) -> int:
         print(f"LZ AI conectada ao modelo {config.model}.")
         print(f"Workspace autorizado: {workspace}")
         print("Modo agente: leitura e edição com diff + confirmação.")
-        print("Comandos limitados a testes, builds e consultas Git, sempre com aprovação. Não controla mouse/teclado. Digite /sair para sair.")
+        print("Comandos limitados a testes Python e consultas Git, sempre com aprovação. Não controla mouse/teclado. Digite /sair para sair.")
     else:
         system_content = (
             "Você é a LZ AI, assistente pessoal de desenvolvimento de software. "
