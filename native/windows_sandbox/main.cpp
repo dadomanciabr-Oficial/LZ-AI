@@ -19,6 +19,15 @@ public:
     ~Handle() { if (value_ && value_ != INVALID_HANDLE_VALUE) CloseHandle(value_); }
     Handle(const Handle&) = delete;
     Handle& operator=(const Handle&) = delete;
+    Handle(Handle&& other) noexcept : value_(other.value_) { other.value_ = nullptr; }
+    Handle& operator=(Handle&& other) noexcept {
+        if (this != &other) {
+            if (value_ && value_ != INVALID_HANDLE_VALUE) CloseHandle(value_);
+            value_ = other.value_;
+            other.value_ = nullptr;
+        }
+        return *this;
+    }
     HANDLE get() const { return value_; }
     explicit operator bool() const { return value_ && value_ != INVALID_HANDLE_VALUE; }
 private:
