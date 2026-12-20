@@ -7,6 +7,7 @@ from pathlib import Path
 import re
 import shutil
 import subprocess
+import threading
 import unicodedata
 from typing import Callable, Sequence
 
@@ -24,7 +25,7 @@ def _allowed(argv: list[str]) -> bool:
     args = argv[1:]
 
     if executable in {"python", "python3", "py"}:
-        if executable == "py" and args and re.fullmatch(r"-3(?:\.\d+)?", args[0]):
+        if executable == "py" and args and re.fullmatch(r"-3(?:\\.\\d+)?", args[0]):
             args = args[1:]
         return args in (
             ["-m", "unittest"],
@@ -67,9 +68,25 @@ def _allowed(argv: list[str]) -> bool:
 def _safe_output(value: str, limit: int) -> tuple[str, bool]:
     cleaned = "".join(
         char for char in value
-        if char in "\n\r\t" or unicodedata.category(char) not in {"Cc", "Cf", "Cs"}
+        if char in "\\n\\r\\t" or unicodedata.category(char) not in {"Cc", "Cf", "Cs"}
     )
     return cleaned[:limit], len(cleaned) > limit
+
+
+def _capture_output(stream, limit_bytes: int) -> tuple[bytes, bool]:
+    """Drena o pipe inteiro, mas mantém no máximo limit_bytes em memória."""
+    captured = bytearray()
+    truncated = False
+    while True:
+        chunk = stream.read(4096)
+        if not chunk:
+            break
+        remaining = limit_bytes - len(captured)
+        if remaining > 0:
+            captured.extend(chunk[:remaining])
+        if len(chunk) > remaining:
+            truncated = True
+    return bytes(captured), truncated
 
 
 class CommandRunner:
@@ -103,7 +120,7 @@ class CommandRunner:
         if not isinstance(command, (list, tuple)) or not command:
             raise CommandAccessError("O comando precisa ser uma lista de argumentos.")
         if len(command) > 30 or any(
-            not isinstance(part, str) or not part or "\x00" in part or len(part) > 2000
+            not isinstance(part, str) or not part or "\\x00" in part or len(part) > 2000
             for part in command
         ):
             raise CommandAccessError("Argumentos inválidos ou excessivamente longos.")
@@ -158,8 +175,9 @@ class CommandRunner:
             "GIT_TERMINAL_PROMPT": "0",
             "GIT_PAGER": "cat",
         })
+        process = None
         try:
-            result = subprocess.run(
+            process = subprocess.Popen(
                 argv,
                 cwd=self.workspace,
                 env=env,
@@ -167,31 +185,46 @@ class CommandRunner:
                 stdin=subprocess.DEVNULL,
                 stdout=subprocess.PIPE,
                 stderr=subprocess.STDOUT,
-                text=True,
-                encoding="utf-8",
-                errors="replace",
-                timeout=self.timeout_seconds,
-                check=False,
+                bufsize=0,
             )
-            output, truncated = _safe_output(result.stdout or "", self.max_output_chars)
+            captured: dict[str, object] = {}
+            capture_limit = self.max_output_chars * 4
+            reader = threading.Thread(
+                target=lambda: captured.update(
+                    zip(("data", "truncated"), _capture_output(process.stdout, capture_limit))
+                ),
+                daemon=True,
+            )
+            reader.start()
+            timed_out = False
+            try:
+                return_code = process.wait(timeout=self.timeout_seconds)
+            except subprocess.TimeoutExpired:
+                timed_out = True
+                process.kill()
+                return_code = process.wait()
+            reader.join(timeout=2)
+            if reader.is_alive():
+                # Um processo filho pode herdar o pipe; não deixamos a thread bloquear o agente.
+                if process.stdout:
+                    process.stdout.close()
+                reader.join(timeout=1)
+                captured["truncated"] = True
+            raw = captured.get("data", b"")
+            output_text = raw.decode("utf-8", errors="replace") if isinstance(raw, bytes) else ""
+            output, char_truncated = _safe_output(output_text, self.max_output_chars)
+            truncated = bool(captured.get("truncated", False)) or char_truncated
+            if timed_out:
+                output += "\\n[Tempo máximo de execução excedido.]"
             return {
                 "approved": True,
-                "return_code": result.returncode,
-                "timed_out": False,
+                "return_code": return_code,
+                "timed_out": timed_out,
                 "output": output,
-                "output_truncated": truncated,
-            }
-        except subprocess.TimeoutExpired as exc:
-            raw = exc.stdout or ""
-            if isinstance(raw, bytes):
-                raw = raw.decode("utf-8", errors="replace")
-            output, truncated = _safe_output(str(raw), self.max_output_chars)
-            return {
-                "approved": True,
-                "return_code": None,
-                "timed_out": True,
-                "output": output + "\n[Tempo máximo de execução excedido.]",
                 "output_truncated": truncated,
             }
         except OSError as exc:
             raise CommandAccessError(f"Não foi possível iniciar o comando: {exc}") from exc
+        finally:
+            if process is not None and process.stdout:
+                process.stdout.close()
