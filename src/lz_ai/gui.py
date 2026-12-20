@@ -246,7 +246,7 @@ class LZAIDesktop:
                 f"Workspace autorizado: {self.workspace_path}"
             )
             self.session = AgentSession(self.agent, [{"role": "system", "content": system}])
-            self._set_status(f"MODELO CONFIGURADO · {config.model}", ACCENT)
+            self._set_status(f"MODELO DEFINIDO · {config.model}", ACCENT)
         except (ModelError, ValueError) as exc:
             self._set_status("CONFIGURAÇÃO NECESSÁRIA", "#fbbf24")
             self._append("system", f"Modelo ainda não conectado: {exc}\nAbra Configurações para ajustar o Ollama ou outro endpoint compatível.")
