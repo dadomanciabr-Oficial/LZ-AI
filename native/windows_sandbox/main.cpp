@@ -163,7 +163,7 @@ int run_job_helper(int argc, wchar_t* argv[]) {
         wchar_t executable[MAX_PATH] = {};
         const DWORD length = GetModuleFileNameW(nullptr, executable, MAX_PATH);
         if (length == 0 || length >= MAX_PATH) return 86;
-        std::wstring command_line = L"\\\"" + std::wstring(executable) + L"\\\" --job-descendant";
+        std::wstring command_line = L"\"" + std::wstring(executable) + L"\\\" --job-descendant";
         STARTUPINFOW startup{};
         startup.cb = sizeof(startup);
         PROCESS_INFORMATION child{};
@@ -179,7 +179,7 @@ int run_job_helper(int argc, wchar_t* argv[]) {
         const DWORD error = GetLastError();
         if (error != ERROR_NOT_ENOUGH_QUOTA) {
             std::wcerr << L"Falha: criação do descendente retornou erro inesperado: "
-                       << error << L"\\n";
+                       << error << L"\n";
             return 88;
         }
         return 0;
@@ -360,7 +360,7 @@ bool run_job_object_active_process_limit_test() {
         return false;
     }
 
-    std::wstring command_line = L"\\\"" + std::wstring(executable) + L"\\\" --job-process-limit";
+    std::wstring command_line = L"\"" + std::wstring(executable) + L"\\\" --job-process-limit";
     STARTUPINFOW startup{};
     startup.cb = sizeof(startup);
     PROCESS_INFORMATION info{};
