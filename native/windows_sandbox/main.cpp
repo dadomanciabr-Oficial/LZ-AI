@@ -199,7 +199,7 @@ int wmain() {
             if (wait_result == WAIT_FAILED) {
                 print_error(L"WaitForSingleObject (cleanup)");
             } else {
-                std::wcerr << L"Processo não encerrou no prazo de limpeza; fechando o Job Object.\\n";
+                std::wcerr << L"Processo não encerrou no prazo de limpeza; fechando o Job Object.\n";
             }
 
             // JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE is a final cleanup safeguard.
@@ -212,7 +212,7 @@ int wmain() {
             if (wait_result == WAIT_FAILED) {
                 print_error(L"WaitForSingleObject (após fechar Job Object)");
             } else {
-                std::wcerr << L"Processo ainda ativo após a tentativa de encerramento.\\n";
+                std::wcerr << L"Processo ainda ativo após a tentativa de encerramento.\n";
             }
         }
 
