@@ -91,6 +91,18 @@ class AgentSessionTests(unittest.TestCase):
             ["instruções", "primeira", "resposta: primeira", "segunda"],
         )
 
+
+    def test_forwards_final_response_chunks_to_caller(self):
+        received = []
+        self.assertTrue(
+            self.session.submit_message(
+                "stream", "fale em partes", on_response_chunk=received.append
+            )
+        )
+        event = self._wait_for_terminal("stream")
+        self.assertEqual(event.kind, TaskEventKind.SUCCEEDED)
+        self.assertEqual(received, ["resposta: fale em partes"])
+
     def test_history_snapshot_is_defensive_copy(self):
         snapshot = self.session.history_snapshot()
         snapshot[0]["content"] = "alterado"
