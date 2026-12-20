@@ -12,6 +12,7 @@ from lz_ai.agent import WorkspaceAgent
 from lz_ai.commands import CommandRunner
 from lz_ai.filesystem import WorkspaceFiles
 from lz_ai.model import ModelConfig, ModelError, OpenAICompatibleModel
+from lz_ai.platforms import detect_host, detect_wsl
 from lz_ai.workspace import Workspace
 
 
@@ -45,6 +46,11 @@ def build_parser() -> argparse.ArgumentParser:
         help="Inicia o agente de projeto com leitura e edições mediante confirmação.",
     )
     parser.add_argument(
+        "--doctor",
+        action="store_true",
+        help="Mostra diagnóstico do Windows 11 e do WSL sem alterar o sistema.",
+    )
+    parser.add_argument(
         "--version",
         action="version",
         version=f"%(prog)s {__version__}",
@@ -76,6 +82,34 @@ def confirm_command(command: list[str], workspace: Path) -> bool:
     print("O comando será executado sem shell, dentro do workspace.")
     answer = input("Executar? Digite S para confirmar [s/N]: ")
     return answer.strip().lower() in {"s", "sim"}
+
+def run_diagnostics() -> int:
+    """Mostra o host e a disponibilidade do WSL sem instalar componentes."""
+    host = detect_host()
+    print("Diagnóstico da plataforma")
+    print(f"Sistema: {host.system}")
+    if host.windows_build is not None:
+        print(f"Build do Windows: {host.windows_build}")
+    if host.is_windows_11:
+        print("Host compatível: Windows 11.")
+        wsl = detect_wsl()
+        if not wsl.available:
+            print(f"WSL: indisponível ({wsl.error}).")
+        elif not wsl.distributions:
+            print("WSL encontrado, mas nenhuma distribuição está registrada.")
+        else:
+            print("Distribuições WSL:")
+            for distribution in wsl.distributions:
+                print(f"- {distribution.name}: WSL {distribution.version}")
+            if wsl.has_wsl2:
+                print("Ambiente WSL2 detectado; builds Linux ainda não estão habilitados.")
+            else:
+                print("Nenhuma distribuição WSL2 detectada.")
+    else:
+        print("Aviso: o LZ-AI foi planejado para rodar no Windows 11.")
+        print("O diagnóstico não instala nem modifica componentes.")
+    return 0
+
 
 def run_chat(workspace: Path, *, agent_mode: bool = False) -> int:
     try:
@@ -147,6 +181,11 @@ def run_chat(workspace: Path, *, agent_mode: bool = False) -> int:
 
 def main() -> int:
     args = build_parser().parse_args()
+    if args.doctor:
+        if args.chat or args.agent:
+            print("Use --doctor separadamente de --chat e --agent.")
+            return 2
+        return run_diagnostics()
     workspace = args.workspace.expanduser().resolve()
     if not workspace.exists() or not workspace.is_dir():
         print(f"Erro: workspace não encontrado ou não é uma pasta: {workspace}")
