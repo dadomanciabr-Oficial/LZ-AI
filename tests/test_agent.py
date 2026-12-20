@@ -127,6 +127,52 @@ class WorkspaceAgentTests(unittest.TestCase):
             self.assertEqual(answer, "A edição foi cancelada.")
             self.assertEqual(target.read_text(encoding="utf-8"), "print('old')\n")
 
+    def test_command_tool_uses_approved_runner(self):
+        with TemporaryDirectory() as folder:
+            class FakeRunner:
+                def __init__(self):
+                    self.commands = []
+
+                def run(self, command):
+                    self.commands.append(command)
+                    return {"approved": True, "return_code": 0, "output": "testes ok"}
+
+            runner = FakeRunner()
+            model = FakeModel([
+                {"message": {"content": None, "tool_calls": [{
+                    "id": "command-1",
+                    "function": {
+                        "name": "run_project_command",
+                        "arguments": json.dumps({"command": ["python", "-m", "unittest"]}),
+                    },
+                }]}},
+                {"message": {"content": "Testes concluídos."}},
+            ])
+            agent = ReadOnlyAgent(
+                model,
+                WorkspaceFiles(Workspace(folder)),
+                command_runner=runner,
+            )
+            answer = agent.run([{"role": "user", "content": "Execute os testes"}])
+            self.assertEqual(answer, "Testes concluídos.")
+            self.assertEqual(runner.commands, [["python", "-m", "unittest"]])
+
+    def test_command_tool_is_blocked_without_approved_runner(self):
+        with TemporaryDirectory() as folder:
+            model = FakeModel([
+                {"message": {"content": None, "tool_calls": [{
+                    "id": "command-2",
+                    "function": {
+                        "name": "run_project_command",
+                        "arguments": json.dumps({"command": ["python", "-m", "unittest"]}),
+                    },
+                }]}},
+                {"message": {"content": "Execução indisponível."}},
+            ])
+            agent = ReadOnlyAgent(model, WorkspaceFiles(Workspace(folder)))
+            answer = agent.run([{"role": "user", "content": "Execute os testes"}])
+            self.assertEqual(answer, "Execução indisponível.")
+
 
 if __name__ == "__main__":
     unittest.main()
