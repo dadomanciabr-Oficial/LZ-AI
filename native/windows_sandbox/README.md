@@ -14,6 +14,7 @@ Este diretório contém uma **prova técnica de segurança em CI**, ainda não i
 - Cria uma variável-canário `LZAI_TEST_SECRET` no processo pai e constrói um bloco de ambiente Unicode filtrado para o filho. O processo filho confirma que essa variável não foi transmitida.
 - Mantém `LOCALAPPDATA` na allowlist do ambiente mínimo usado para iniciar o AppContainer.
 - Confirma `TokenIsAppContainer = 1`, associa o processo suspenso a um Job Object e aplica limites configurados de processos ativos e memória por processo, além de timeout para a prova.
+- Executa um teste separado de Job Object: um processo auxiliar cria um descendente; `TerminateJobObject` deve encerrar ambos, e o teste aguarda os dois handles sinalizarem término.
 
 ## Limites importantes
 
@@ -23,7 +24,7 @@ Os testes demonstram somente os casos específicos listados acima em um runner W
 - bloqueio de todos os destinos, protocolos de rede, DNS ou IPC;
 - proteção contra credenciais obtidas por outros meios ou acesso indireto ao perfil do usuário;
 - isolamento completo do runtime Python e de todas as bibliotecas necessárias;
-- controle completo de processos descendentes em todos os cenários;
+- controle completo de processos descendentes em todos os cenários; o teste adicional comprova somente uma árvore simples, criada pelo próprio helper, em um runner de CI;
 - limites completos de CPU, disco e saída;
 - segurança do compartilhamento de qualquer pasta arbitrária escolhida pelo usuário;
 - integração com o agente Python ou com o executor de comandos.
@@ -49,4 +50,4 @@ Executar a prova:
 
 ## Próxima validação
 
-Antes de qualquer integração: ampliar os testes em VM Windows 11 descartável para credenciais, rede externa, processos descendentes, timeout e recursos; validar o acesso mínimo ao runtime; e integrar o backend somente quando todas as restrições exigidas puderem ser aplicadas. O backend Python deve continuar falhando fechado até lá.
+Antes de qualquer integração: ampliar os testes em VM Windows 11 descartável para credenciais, rede externa, árvores de processos mais complexas, timeout e recursos; validar o acesso mínimo ao runtime; e integrar o backend somente quando todas as restrições exigidas puderem ser aplicadas. O backend Python deve continuar falhando fechado até lá.
