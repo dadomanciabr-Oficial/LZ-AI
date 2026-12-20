@@ -160,12 +160,21 @@ bool create_external_canary(std::wstring& path) {
 int wmain(int argc, wchar_t* argv[]) {
     // O filho precisa usar o workspace autorizado e ser bloqueado fora dele.
     if (argc == 8 && std::wstring(argv[1]) == L"--try-access") {
+        wchar_t current_directory[MAX_PATH] = {};
+        const DWORD current_directory_length =
+            GetCurrentDirectoryW(MAX_PATH, current_directory);
+        if (current_directory_length == 0 || current_directory_length >= MAX_PATH ||
+            CompareStringOrdinal(current_directory, -1, argv[2], -1, TRUE) != CSTR_EQUAL) {
+            std::wcerr << L"FALHA: diretório de trabalho do AppContainer não corresponde ao workspace autorizado.\n";
+            return 4;
+        }
+        std::wcout << L"Diretório de trabalho do AppContainer limitado ao workspace autorizado.\n";
         DWORD secret_size = GetEnvironmentVariableW(L"LZAI_TEST_SECRET", nullptr, 0);
         if (secret_size != 0 || GetLastError() != ERROR_ENVVAR_NOT_FOUND) {
-            std::wcerr << L"FALHA: variável de ambiente-canário foi herdada pelo AppContainer.\\n";
+            std::wcerr << L"FALHA: variável de ambiente-canário foi herdada pelo AppContainer.\n";
             return 5;
         }
-        std::wcout << L"Variável de ambiente-canário não foi transmitida ao AppContainer.\\n";
+        std::wcout << L"Variável de ambiente-canário não foi transmitida ao AppContainer.\n";
         const std::wstring workspace_file = std::wstring(argv[2]) + L"\\inside.txt";
         Handle inside_file(CreateFileW(workspace_file.c_str(), GENERIC_WRITE, 0, nullptr,
                                        CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr));
@@ -186,7 +195,7 @@ int wmain(int argc, wchar_t* argv[]) {
         if (!ReadFile(verify_file.get(), buffer, sizeof(marker) - 1, &bytes_read, nullptr) ||
             bytes_read != sizeof(marker) - 1 ||
             std::string(buffer, bytes_read) != marker) {
-            std::wcerr << L"Conteúdo do arquivo no workspace não confere.\\n";
+            std::wcerr << L"Conteúdo do arquivo no workspace não confere.\n";
             return 13;
         }
         verify_file = Handle{};
@@ -516,7 +525,8 @@ int wmain(int argc, wchar_t* argv[]) {
     const BOOL created = CreateProcessW(
         executable.c_str(), command_line.data(), nullptr, nullptr, FALSE,
         CREATE_SUSPENDED | EXTENDED_STARTUPINFO_PRESENT | CREATE_UNICODE_ENVIRONMENT,
-        sanitized_environment.data(), nullptr, &startup.StartupInfo, &process_info
+        sanitized_environment.data(), workspace_path.c_str(),
+        &startup.StartupInfo, &process_info
     );
     DeleteProcThreadAttributeList(attributes);
     if (!created) {

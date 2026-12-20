@@ -7,6 +7,7 @@ Este diretório contém uma **prova técnica de segurança em CI**, ainda não i
 - Cria um perfil AppContainer temporário sem capacidades adicionais.
 - Cria um workspace temporário e concede ao SID do AppContainer acesso explícito por ACL.
 - Confirma que o processo restrito consegue criar, escrever, ler e excluir um arquivo dentro do workspace autorizado.
+- Define o diretório de trabalho do processo filho como o workspace autorizado e verifica dentro do filho que o caminho atual corresponde a ele.
 - Confirma que leitura, escrita e exclusão de três arquivos-canário externos falham com o código exato `ERROR_ACCESS_DENIED`.
 - Confirma que uma tentativa de leitura em outro diretório temporário não autorizado também falha com `ERROR_ACCESS_DENIED`.
 - Cria um listener TCP IPv4 em loopback e valida que ele aceita uma conexão de pré-teste do processo pai; depois confirma que não recebe conexão do processo AppContainer sem capabilities de rede.
