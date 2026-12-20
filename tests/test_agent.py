@@ -101,6 +101,65 @@ class WorkspaceAgentTests(unittest.TestCase):
             self.assertEqual(previews[0][0], "app.py")
             self.assertIn("-print('old')", previews[0][1])
 
+    def test_edit_uses_foreground_approval_request(self):
+        with TemporaryDirectory() as folder:
+            target = Path(folder, "app.py")
+            target.write_text("print('old')\\n", encoding="utf-8")
+            model = FakeModel([
+                {"message": {"content": None, "tool_calls": [{
+                    "id": "edit-foreground",
+                    "function": {
+                        "name": "edit_project_file",
+                        "arguments": json.dumps({
+                            "path": "app.py",
+                            "content": "print('new')\\n",
+                        }),
+                    },
+                }]}},
+                {"message": {"content": "Alteração aplicada."}},
+            ])
+            requests = []
+            def approve(kind, summary, details):
+                requests.append((kind, summary, details))
+                return True
+            agent = ReadOnlyAgent(
+                model,
+                WorkspaceFiles(Workspace(folder)),
+                approval_request=approve,
+            )
+            answer = agent.run([{"role": "user", "content": "Atualize o app"}])
+            self.assertEqual(answer, "Alteração aplicada.")
+            self.assertEqual(target.read_text(encoding="utf-8"), "print('new')\\n")
+            self.assertEqual(requests[0][0], "file_edit")
+            self.assertIn("app.py", requests[0][1])
+            self.assertIn("-print('old')", requests[0][2])
+
+    def test_foreground_approval_denial_keeps_file_unchanged(self):
+        with TemporaryDirectory() as folder:
+            target = Path(folder, "app.py")
+            target.write_text("print('old')\\n", encoding="utf-8")
+            model = FakeModel([
+                {"message": {"content": None, "tool_calls": [{
+                    "id": "edit-foreground-denied",
+                    "function": {
+                        "name": "edit_project_file",
+                        "arguments": json.dumps({
+                            "path": "app.py",
+                            "content": "print('new')\\n",
+                        }),
+                    },
+                }]}},
+                {"message": {"content": "A edição foi cancelada."}},
+            ])
+            agent = ReadOnlyAgent(
+                model,
+                WorkspaceFiles(Workspace(folder)),
+                approval_request=lambda kind, summary, details: False,
+            )
+            answer = agent.run([{"role": "user", "content": "Atualize o app"}])
+            self.assertEqual(answer, "A edição foi cancelada.")
+            self.assertEqual(target.read_text(encoding="utf-8"), "print('old')\\n")
+
     def test_edit_is_cancelled_when_user_denies(self):
         with TemporaryDirectory() as folder:
             target = Path(folder, "app.py")
