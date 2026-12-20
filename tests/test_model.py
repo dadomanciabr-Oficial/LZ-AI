@@ -2,10 +2,15 @@
 
 import json
 import os
+import tempfile
 import unittest
+from pathlib import Path
 from unittest.mock import patch
 
-from lz_ai.model import ModelConfig, ModelError, OpenAICompatibleModel
+from lz_ai.model import (
+    ModelConfig, ModelError, OpenAICompatibleModel,
+    is_local_endpoint, load_model_preferences, save_model_preferences,
+)
 
 
 class FakeResponse:
@@ -36,6 +41,40 @@ class FakeStreamingResponse:
         return next(self.lines, b"")
 
 
+class LocalModelPreferenceTests(unittest.TestCase):
+    def test_local_endpoint_only_accepts_loopback_http(self):
+        self.assertTrue(is_local_endpoint("http://localhost:11434/v1"))
+        self.assertTrue(is_local_endpoint("http://127.0.0.1:11434"))
+        self.assertFalse(is_local_endpoint("https://localhost:11434/v1"))
+        self.assertFalse(is_local_endpoint("http://example.com/v1"))
+        self.assertFalse(is_local_endpoint("http://localhost:11434/other"))
+
+    def test_saves_and_loads_local_preferences_without_secrets(self):
+        with tempfile.TemporaryDirectory() as folder:
+            config_path = Path(folder) / "model.json"
+            with patch("lz_ai.model.model_config_path", return_value=config_path):
+                save_model_preferences("http://localhost:11434", "qwen2.5-coder:7b")
+                preferences = load_model_preferences()
+            self.assertEqual(
+                preferences,
+                {
+                    "base_url": "http://localhost:11434/v1",
+                    "model": "qwen2.5-coder:7b",
+                },
+            )
+            self.assertNotIn("api_key", config_path.read_text(encoding="utf-8"))
+
+    def test_rejects_non_local_preferences(self):
+        with tempfile.TemporaryDirectory() as folder:
+            config_path = Path(folder) / "model.json"
+            config_path.write_text(
+                '{"base_url":"https://example.com/v1","model":"remote-model"}',
+                encoding="utf-8",
+            )
+            with patch("lz_ai.model.model_config_path", return_value=config_path):
+                with self.assertRaises(ModelError):
+                    load_model_preferences()
+
 class ModelConfigTests(unittest.TestCase):
     def test_requires_model_name(self) -> None:
         with patch.dict(os.environ, {}, clear=True):
@@ -53,6 +92,21 @@ class ModelConfigTests(unittest.TestCase):
 
 
 class ModelClientTests(unittest.TestCase):
+    @patch("lz_ai.model.urlopen")
+    def test_lists_models_from_local_ollama_compatible_endpoint(self, mock_urlopen):
+        mock_urlopen.return_value = FakeResponse({
+            "data": [{"id": "qwen2.5-coder:7b"}, {"id": "llama3.2:3b"}]
+        })
+        client = OpenAICompatibleModel(
+            ModelConfig("http://localhost:11434/v1", "qwen2.5-coder:7b")
+        )
+        self.assertEqual(
+            client.list_models(), ["qwen2.5-coder:7b", "llama3.2:3b"]
+        )
+        request = mock_urlopen.call_args.args[0]
+        self.assertEqual(request.full_url, "http://localhost:11434/v1/models")
+        self.assertEqual(request.get_method(), "GET")
+
     @patch("lz_ai.model.urlopen")
     def test_extracts_assistant_content(self, mock_urlopen) -> None:
         mock_urlopen.return_value = FakeResponse(
