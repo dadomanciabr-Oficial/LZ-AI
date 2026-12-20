@@ -62,6 +62,7 @@
 - [x] Provar em CI Windows que AppContainer acessa o workspace explicitamente autorizado e recebe `ERROR_ACCESS_DENIED` para leitura, escrita e exclusão de canários externos.
 - [x] Provar em CI Windows que um listener TCP IPv4 loopback validado não recebe conexão do processo AppContainer sem capabilities de rede.
 - [x] Provar em CI Windows que a variável-canário `LZAI_TEST_SECRET` do processo pai não é transmitida ao processo filho pelo ambiente filtrado; `LOCALAPPDATA` permanece na allowlist mínima usada pelo launcher.
+- [x] Provar em CI Windows que o processo AppContainer recebe o workspace autorizado como diretório de trabalho, sem herdar o diretório atual arbitrário do processo pai.
 - [ ] Implementar e testar isolamento real de processos no Windows 11; sem confundir diretório de trabalho com isolamento.
 - [ ] Projetar integração WSL2 separada, sem tratar o WSL como sandbox automaticamente.
 - [ ] Expandir comandos de build para outras linguagens após testes de segurança e compatibilidade.
