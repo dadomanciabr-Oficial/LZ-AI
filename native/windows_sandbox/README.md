@@ -13,7 +13,8 @@ Este diretório contém uma **prova técnica de segurança em CI**, ainda não i
 - Cria um listener TCP IPv4 em loopback e valida que ele aceita uma conexão de pré-teste do processo pai; depois confirma que não recebe conexão do processo AppContainer sem capabilities de rede.
 - Cria uma variável-canário `LZAI_TEST_SECRET` no processo pai e constrói um bloco de ambiente Unicode filtrado para o filho. O processo filho confirma que essa variável não foi transmitida.
 - Mantém `LOCALAPPDATA` na allowlist do ambiente mínimo usado para iniciar o AppContainer.
-- Confirma `TokenIsAppContainer = 1`, associa o processo suspenso a um Job Object e aplica limites configurados de processos ativos e memória por processo, além de timeout para a prova.
+- Confirma `TokenIsAppContainer = 1` e associa o processo suspenso a um Job Object.
+- Configura e consulta limites de processos ativos e memória por processo; a aplicação efetiva do limite de memória ainda não foi comprovada.
 - Executa um teste separado de Job Object: um processo auxiliar cria um descendente; `TerminateJobObject` deve encerrar ambos, e o teste aguarda os dois handles sinalizarem término.
 - Executa outro teste isolado com `ActiveProcessLimit = 1`: o processo auxiliar tenta iniciar um descendente e exige `ERROR_NOT_ENOUGH_QUOTA`, confirmando que o Job Object bloqueou a criação acima do limite.
 
@@ -27,6 +28,7 @@ Os testes demonstram somente os casos específicos listados acima em um runner W
 - isolamento completo do runtime Python e de todas as bibliotecas necessárias;
 - controle completo de processos descendentes em todos os cenários; o teste adicional comprova somente uma árvore simples, criada pelo próprio helper, em um runner de CI;
 - aplicação de limites de processos em todos os cenários; a prova adicional confirma somente o bloqueio de uma tentativa de criação quando o limite ativo está em 1;
+- aplicação efetiva do limite de memória de processo (a configuração de 64 MiB é aceita e consultada, mas a alocação de 128 MiB não foi bloqueada no runner);
 - limites completos de CPU, disco e saída;
 - segurança do compartilhamento de qualquer pasta arbitrária escolhida pelo usuário;
 - integração com o agente Python ou com o executor de comandos.
@@ -53,4 +55,4 @@ Executar a prova:
 ## Próxima validação
 
 Antes de qualquer integração: ampliar os testes em VM Windows 11 descartável para credenciais, rede externa, árvores de processos mais complexas, timeout e recursos; validar o acesso mínimo ao runtime; e integrar o backend somente quando todas as restrições exigidas puderem ser aplicadas. O backend Python deve continuar falhando fechado até lá.
-\n\n- Teste nativo adicional: configura um limite de memória de processo de 64 MiB no Job Object e consulta os valores aceitos. A tentativa controlada de alocação de 128 MiB não foi bloqueada no runner; portanto, a imposição efetiva do limite permanece não comprovada.\n
+\n
