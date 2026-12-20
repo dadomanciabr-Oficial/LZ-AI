@@ -5,7 +5,7 @@
 - [x] Criar CLI mínima.
 - [x] Criar validação de caminhos do workspace.
 - [x] Adicionar testes da fronteira do workspace.
-- [ ] Executar testes em ambiente local do usuário.
+- [x] Executar testes em Python 3.11, 3.12 e 3.13 no GitHub Actions.
 
 ## Fase 1 — Primeiro agente
 - [x] Implementar adaptador inicial para API compatível com OpenAI Chat Completions.
@@ -13,7 +13,7 @@
 - [x] Implementar conversa de texto com histórico durante a sessão.
 - [x] Criar ferramentas de listar e ler arquivos com limites, somente no workspace.
 - [x] Implementar ciclo inicial de chamadas de ferramentas.
-- [ ] Criar ferramenta de edição com diff e confirmação.
+- [x] Criar edição de arquivos com diff e confirmação explícita.
 - [ ] Adicionar streaming e persistência opcional de conversas.
 
 ## Fase 2 — Desenvolvimento assistido
