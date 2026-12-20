@@ -30,6 +30,12 @@ class WslParsingTests(unittest.TestCase):
         self.assertEqual(len(result), 1)
         self.assertEqual(result[0].version, 2)
 
+    def test_parses_utf16le_without_bom(self):
+        output = "  NAME      STATE    VERSION\n* Ubuntu    Running  2\n".encode("utf-16le")
+        result = parse_wsl_verbose_output(output)
+        self.assertEqual(len(result), 1)
+        self.assertEqual(result[0].name, "Ubuntu")
+
 
 class WslDetectionTests(unittest.TestCase):
     def test_does_not_query_wsl_outside_windows(self):
