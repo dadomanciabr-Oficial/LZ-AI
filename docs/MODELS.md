@@ -43,7 +43,7 @@ A compatibilidade com chamadas de ferramentas varia conforme a versão do Ollama
 - Caminhos são limitados ao workspace informado em `--workspace`.
 - Arquivos ocultos e nomes comuns de credenciais/chaves privadas são bloqueados.
 - Arquivos novos só podem ser criados dentro de pastas que já existem.
-- O agente não possui terminal, rede ou controle de mouse/teclado.
+- O agente possui execução inicial de comandos Python e consultas Git com aprovação local. Não possui terminal irrestrito, navegação na rede ou controle de mouse/teclado.
 
 ## Privacidade e limites
 
@@ -61,10 +61,7 @@ No modo agente, a LZ AI pode solicitar um conjunto inicial e deliberadamente peq
 
 - Python: python -m unittest, python -m pytest e python -m compileall.
 - Git: consultas de status, diff, histórico e arquivos rastreados.
-- .NET: dotnet test, dotnet build e consultas de instalação.
-- Rust: cargo test, cargo check e cargo build.
-- Go: go test ./..., go vet ./... e go build ./....
 
-Cada comando é apresentado no terminal e só executa após o usuário digitar S. O processo usa argumentos separados, sem shell, trabalha com o workspace como diretório atual, tem timeout máximo de 120 segundos por padrão e a saída exibida é truncada em 20.000 caracteres. Nesta primeira versão, apenas comandos Python de testes/compilação e consultas Git são permitidos. Há limite de 10 comandos por sessão. Variáveis de ambiente com nomes associados a chaves, tokens, senhas e credenciais são removidas do ambiente filho.
+Cada comando é apresentado no terminal e só executa após o usuário digitar S. O processo usa argumentos separados, sem shell, trabalha com o workspace como diretório atual, tem timeout máximo de 120 segundos por padrão e a saída exibida é truncada em 20.000 caracteres. Nesta primeira versão, apenas comandos Python de testes/compilação e consultas Git são permitidos. Há limite de 10 comandos por sessão. Variáveis de ambiente com nomes associados a chaves, tokens, senhas e credenciais são removidas do ambiente filho. A saída é limitada para exibição; o limite de memória da captura ainda será aprimorado.
 
 **Limitação de segurança:** isso não é uma sandbox. Testes e builds executam código do projeto e podem acessar arquivos, processos ou rede conforme as permissões do usuário. Aprove somente comandos e projetos confiáveis. O agente não deve tentar contornar a lista permitida.
