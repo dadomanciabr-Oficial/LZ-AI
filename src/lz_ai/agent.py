@@ -31,13 +31,13 @@ TOOLS: list[dict[str, Any]] = [
             "name": "read_project_file",
             "description": (
                 "Lê um trecho de um arquivo UTF-8 do workspace. Para continuar em arquivos "
-                "grandes, faça outra chamada usando o next_line retornado."
+                "grandes, faça outra chamada usando o next_offset retornado."
             ),
             "parameters": {
                 "type": "object",
                 "properties": {
                     "path": {"type": "string", "description": "Caminho relativo do arquivo."},
-                    "start_line": {"type": "integer", "description": "Linha inicial, começando em 1."},
+                    "offset_bytes": {"type": "integer", "description": "Offset de bytes retornado pela chamada anterior; padrão 0."},
                     "max_lines": {"type": "integer", "description": "Quantidade de linhas, de 1 a 500."},
                 },
                 "required": ["path"],
@@ -104,20 +104,20 @@ class WorkspaceAgent:
                 path = arguments.get("path")
                 if not isinstance(path, str) or not path:
                     return "Erro: informe um caminho de arquivo válido."
-                start_line = arguments.get("start_line", 1)
+                offset_bytes = arguments.get("offset_bytes", 0)
                 max_lines = arguments.get("max_lines", 250)
                 if (
-                    not isinstance(start_line, int) or isinstance(start_line, bool)
+                    not isinstance(offset_bytes, int) or isinstance(offset_bytes, bool)
                     or not isinstance(max_lines, int) or isinstance(max_lines, bool)
                 ):
-                    return "Erro: start_line e max_lines precisam ser números inteiros."
-                text, next_line, has_more = self.files.read_text_lines(
-                    path, start_line=start_line, max_lines=max_lines
+                    return "Erro: offset_bytes e max_lines precisam ser números inteiros."
+                text, next_offset, has_more = self.files.read_text_chunk(
+                    path, offset_bytes=offset_bytes, max_lines=max_lines
                 )
                 return json.dumps(
                     {
-                        "start_line": start_line,
-                        "next_line": next_line,
+                        "offset_bytes": offset_bytes,
+                        "next_offset": next_offset,
                         "has_more": has_more,
                         "content": text,
                     },
