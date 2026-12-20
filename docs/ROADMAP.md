@@ -44,6 +44,6 @@
 - [x] Aprovação explícita no terminal para cada comando.
 - [x] Timeout de 120 segundos por padrão e limite de 10 comandos por sessão.
 - [x] Remoção de variáveis de ambiente comuns de segredos antes de iniciar o processo filho.
-- [ ] Melhorar o limite de memória/armazenamento da saída capturada.
+- [x] Limitar a memória da captura de saída e continuar drenando o pipe para evitar bloqueio do processo.
 - [ ] Avaliar isolamento real de processos por sistema operacional (sandbox), sem confundir diretório de trabalho com isolamento.
 - [ ] Expandir comandos de build para outras linguagens após testes de segurança e compatibilidade.
