@@ -1,0 +1,21 @@
+# Modo de voz com agente interativo
+
+Use `lz-ai --agent --voice` para conversar com o agente por voz enquanto ele executa tarefas seriais.
+
+## Comportamento
+
+- Whisper.cpp transcreve localmente; Piper sintetiza localmente. O áudio não é enviado à rede.
+- A thread coordenadora é a única proprietária dos dispositivos de áudio.
+- Enquanto o agente trabalha, a interface faz pequenas janelas de escuta e aceita novas mensagens por voz ou texto.
+- Uma tarefa é executada por vez; mensagens seguintes entram na fila limitada e recebem o histórico atualizado.
+- Durante a fala do Piper, o fluxo duplex existente permite interromper o assistente falando. A transcrição da interrupção é enfileirada como nova mensagem.
+- O microfone não fica aberto em paralelo com outro leitor de áudio; a escuta ociosa e a reprodução duplex são coordenadas pela mesma thread.
+- Para aprovar uma edição, use o terminal: `/aprovar ID_COMPLETO` ou `/negar ID_COMPLETO`. Voz e texto comum nunca aprovam alterações.
+- A execução de comandos continua bloqueada sem backend de sandbox validado.
+
+## Limitações conhecidas
+
+- A detecção de fala usa limiar RMS simples; ruído ambiente e microfones diferentes podem exigir ajuste.
+- Durante a síntese/reprodução, a captura de interrupção usa o limiar de barge-in existente. Headphones são recomendados para reduzir eco acústico.
+- O encerramento aguarda a tarefa ativa terminar; cancelamento real de chamadas do modelo ainda não está implementado.
+- Esta integração precisa ser validada em hardware Windows real com microfone, alto-falantes/headset e modelos locais instalados. CI não comprova compatibilidade de dispositivos de áudio.

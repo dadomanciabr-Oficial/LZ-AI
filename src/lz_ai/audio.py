@@ -97,14 +97,20 @@ class LocalVoiceIO:
             return 0.0
         return math.sqrt(sum(sample * sample for sample in samples) / len(samples))
 
-    def listen_and_transcribe(self) -> str:
-        """Escuta um turno até silêncio; retorna texto vazio se houver timeout."""
+    def listen_and_transcribe(
+        self, *, timeout_seconds: float | None = None, announce: bool = True
+    ) -> str:
+        """Escuta um turno até silêncio; timeout limita a espera inicial por fala."""
         try:
             import sounddevice as sd
         except ImportError as exc:
             raise VoiceAudioError(
                 "Biblioteca de áudio ausente. Instale os extras: pip install 'lz-ai[voice]'."
             ) from exc
+
+        wait_timeout = self.listen_timeout_seconds if timeout_seconds is None else timeout_seconds
+        if not isinstance(wait_timeout, (int, float)) or not math.isfinite(wait_timeout) or wait_timeout <= 0:
+            raise ValueError("timeout_seconds precisa ser um número positivo e finito.")
 
         block_frames = 1024
         silence_blocks_required = max(
@@ -117,7 +123,8 @@ class LocalVoiceIO:
         started_at = time.monotonic()
         speech_started_at: float | None = None
 
-        print("Escutando... fale normalmente. (Ctrl+C para sair)")
+        if announce:
+            print("Escutando... fale normalmente. (Ctrl+C para sair)")
         try:
             with sd.RawInputStream(
                 samplerate=self.sample_rate,
@@ -125,7 +132,9 @@ class LocalVoiceIO:
                 channels=1,
                 dtype="int16",
             ) as stream:
-                while time.monotonic() - started_at < self.listen_timeout_seconds:
+                while True:
+                    if not speaking and time.monotonic() - started_at >= wait_timeout:
+                        break
                     data, overflowed = stream.read(block_frames)
                     if overflowed:
                         print("Aviso: alguns dados do microfone foram perdidos.")

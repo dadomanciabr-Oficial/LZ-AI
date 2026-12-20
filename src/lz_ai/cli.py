@@ -26,6 +26,7 @@ from lz_ai.voice import (
     take_ready_speech_chunks,
 )
 from lz_ai.task_queue import TaskEventKind
+from lz_ai.voice_agent import run_voice_agent_session
 from lz_ai.workspace import Workspace
 
 
@@ -400,10 +401,7 @@ def run_interactive_agent_session(
 def run_chat(
     workspace: Path, *, agent_mode: bool = False, voice_mode: bool = False
 ) -> int:
-    approval_broker = (
-        ForegroundApprovalBroker()
-        if agent_mode and not voice_mode else None
-    )
+    approval_broker = ForegroundApprovalBroker() if agent_mode else None
     try:
         config = ModelConfig.from_env()
         model = OpenAICompatibleModel(config)
@@ -452,6 +450,12 @@ def run_chat(
         print("Modo conversa. Nenhum arquivo será acessado.")
 
     messages: list[dict[str, Any]] = [{"role": "system", "content": system_content}]
+    if voice_io is not None and agent is not None and approval_broker is not None:
+        print("Voz local ativada: áudio processado no PC; nenhum áudio será enviado à rede.")
+        return run_voice_agent_session(
+            agent, messages, approval_broker, voice_io
+        )
+
     if voice_io is not None:
         print("Voz local ativada: áudio processado no PC; nenhum áudio será enviado à rede.")
         print("Conversa por voz local: você pode interromper a fala do assistente falando.")
