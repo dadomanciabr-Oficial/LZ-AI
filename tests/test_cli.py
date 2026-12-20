@@ -9,7 +9,7 @@ from lz_ai.approval import ForegroundApprovalBroker
 from lz_ai.cli import (
     build_parser, confirm_command, confirm_file_edit,
     run_agent_with_foreground_approval, run_diagnostics, run_voice_diagnostics,
-    _parse_approval_command,
+    _parse_approval_command, run_voice_setup,
 )
 
 
@@ -110,6 +110,41 @@ class VoiceDiagnosticsTests(unittest.TestCase):
         self.assertIn("sounddevice", report)
         self.assertIn("não grava, reproduz nem envia áudio", report)
 
+
+class VoiceSetupTests(unittest.TestCase):
+    def test_voice_setup_flag_is_available(self):
+        args = build_parser().parse_args(["--voice-setup"])
+        self.assertTrue(args.voice_setup)
+
+    def test_voice_setup_persists_validated_paths(self):
+        import tempfile
+        from pathlib import Path
+
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            whisper_model = root / "whisper.bin"
+            piper_model = root / "voice.onnx"
+            whisper_model.write_bytes(b"model")
+            piper_model.write_bytes(b"model")
+            (root / "voice.onnx.json").write_text("{}", encoding="utf-8")
+            answers = [
+                "whisper-cli.exe", str(whisper_model),
+                "piper.exe", str(piper_model),
+            ]
+            saved = root / "voice.json"
+            output = StringIO()
+            with patch("lz_ai.cli.load_voice_config", return_value={}), patch(
+                "lz_ai.cli.voice_config_path", return_value=saved
+            ), patch("lz_ai.audio.voice_config_path", return_value=saved), patch(
+                "lz_ai.cli.LocalVoiceIO._resolve_executable",
+                side_effect=lambda value: value,
+            ), patch("builtins.input", side_effect=answers), patch("sys.stdout", output):
+                self.assertEqual(run_voice_setup(), 0)
+            import json
+            configured = json.loads(saved.read_text(encoding="utf-8"))
+            self.assertEqual(configured["LZ_AI_WHISPER_CPP"], "whisper-cli.exe")
+            self.assertEqual(configured["LZ_AI_PIPER"], "piper.exe")
+            self.assertIn("não baixa nem executa", output.getvalue())
 
 class DiagnosticsTests(unittest.TestCase):
     def test_reports_windows_11_and_wsl2(self):
