@@ -5,7 +5,7 @@ from pathlib import Path
 import unittest
 from unittest.mock import patch
 
-from lz_ai.cli import confirm_command, confirm_file_edit
+from lz_ai.cli import confirm_command, confirm_file_edit, run_diagnostics
 
 
 class ConfirmFileEditTests(unittest.TestCase):
@@ -33,6 +33,37 @@ class ConfirmFileEditTests(unittest.TestCase):
         rendered = output.getvalue()
         self.assertNotIn("\x1b", rendered)
         self.assertIn("[31mtexto colorido[0m", rendered)
+
+class DiagnosticsTests(unittest.TestCase):
+    def test_reports_windows_11_and_wsl2(self):
+        from types import SimpleNamespace
+
+        output = StringIO()
+        host = SimpleNamespace(system="Windows", windows_build=22631, is_windows_11=True)
+        wsl = SimpleNamespace(
+            available=True,
+            distributions=(SimpleNamespace(name="Ubuntu", version=2),),
+            has_wsl2=True,
+        )
+        with patch("lz_ai.cli.detect_host", return_value=host), patch(
+            "lz_ai.cli.detect_wsl", return_value=wsl
+        ), patch("sys.stdout", output):
+            self.assertEqual(run_diagnostics(), 0)
+        self.assertIn("Windows 11", output.getvalue())
+        self.assertIn("Ubuntu: WSL 2", output.getvalue())
+        self.assertIn("ainda não estão habilitados", output.getvalue())
+
+    def test_does_not_query_wsl_on_non_windows_host(self):
+        from types import SimpleNamespace
+
+        output = StringIO()
+        host = SimpleNamespace(system="Linux", windows_build=None, is_windows_11=False)
+        with patch("lz_ai.cli.detect_host", return_value=host), patch(
+            "lz_ai.cli.detect_wsl"
+        ) as detect_wsl_mock, patch("sys.stdout", output):
+            self.assertEqual(run_diagnostics(), 0)
+        detect_wsl_mock.assert_not_called()
+        self.assertIn("planejado para rodar no Windows 11", output.getvalue())
 
 
 if __name__ == "__main__":

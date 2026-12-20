@@ -39,6 +39,7 @@ lz-ai --help
 
 Configure `LZ_AI_BASE_URL`, `LZ_AI_MODEL` e, para provedores remotos, `LZ_AI_API_KEY`. Veja [docs/MODELS.md](docs/MODELS.md).
 
+- `lz-ai --doctor`: verifica o host Windows e lista distribuições WSL/versões sem instalar ou alterar componentes.
 - `lz-ai --chat`: conversa sem acessar arquivos.
 - `lz-ai --agent --workspace "C:\caminho\do\projeto"`: agente que lista, lê, propõe edições e solicita comandos predefinidos. Edições e comandos exigem confirmação no terminal.
 
@@ -50,7 +51,7 @@ O LZ-AI já possui conversa, leitura e edição de projetos com aprovação, al�
 
 **Importante:** o executor atual ainda não é uma sandbox. Código executado nos testes pode acessar recursos permitidos à conta do Windows. O workspace define o diretório de trabalho, mas não isola o processo.
 
-A integração WSL2 para builds Linux e o empacotamento de aplicativos Windows/Linux ainda estão no planejamento. O LZ-AI também ainda não controla mouse/teclado, navega na rede ou processa anexos multimídia.
+O diagnóstico do WSL está disponível em `lz-ai --doctor`, mas a integração WSL2 para builds Linux e o empacotamento de aplicativos Windows/Linux ainda estão no planejamento. O LZ-AI também ainda não controla mouse/teclado, navega na rede ou processa anexos multimídia.
 
 ## Licenças e referências
 
