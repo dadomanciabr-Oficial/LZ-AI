@@ -528,13 +528,6 @@ int wmain(int argc, wchar_t* argv[]) {
     }
     process_in_job = true;
 
-    std::wcout << L"Token AppContainer confirmado; testes de arquivos e rede iniciados.\n";
-    if (ResumeThread(thread.get()) == static_cast<DWORD>(-1)) {
-        print_error(L"ResumeThread");
-        stop_process_and_cleanup(1);
-        return 1;
-    }
-
     // Confirma que o listener local realmente aceita conexões antes do teste isolado.
     SOCKET self_test = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
     if (self_test == INVALID_SOCKET ||
@@ -555,6 +548,13 @@ int wmain(int argc, wchar_t* argv[]) {
         return 1;
     }
     closesocket(accepted_self_test);
+
+    std::wcout << L"Token AppContainer confirmado; testes de arquivos e rede iniciados.\n";
+    if (ResumeThread(thread.get()) == static_cast<DWORD>(-1)) {
+        print_error(L"ResumeThread");
+        stop_process_and_cleanup(1);
+        return 1;
+    }
 
     const DWORD wait_result = WaitForSingleObject(process.get(), 15'000);
     if (wait_result == WAIT_TIMEOUT) {
