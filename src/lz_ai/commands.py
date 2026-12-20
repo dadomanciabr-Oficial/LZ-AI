@@ -1,0 +1,182 @@
+"""Execução de comandos de desenvolvimento com lista permitida e aprovação."""
+
+from __future__ import annotations
+
+import json
+import os
+from pathlib import Path
+import re
+import subprocess
+from typing import Callable, Sequence
+
+
+class CommandAccessError(ValueError):
+    """Comando não permitido ou falha controlada de execução."""
+
+
+def _allowed(argv: list[str]) -> bool:
+    if not argv:
+        return False
+    executable = Path(argv[0]).name.lower()
+    if executable.endswith(".exe"):
+        executable = executable[:-4]
+    args = argv[1:]
+
+    if executable in {"python", "python3", "py"}:
+        if executable == "py" and args and re.fullmatch(r"-3(?:\.\d+)?", args[0]):
+            args = args[1:]
+        return args in (
+            ["-m", "unittest"],
+            ["-m", "pytest"],
+            ["-m", "compileall"],
+        )
+
+    if executable == "git" and args:
+        subcommand, rest = args[0], args[1:]
+        if subcommand == "status":
+            return all(item in {"--short", "--branch", "--porcelain", "--untracked-files=no"} for item in rest)
+        if subcommand == "diff":
+            return all(item in {"--stat", "--name-only", "--name-status", "--cached", "--check", "--no-ext-diff", "--no-textconv"} for item in rest)
+        if subcommand == "log":
+            index = 0
+            while index < len(rest):
+                item = rest[index]
+                if item in {"--oneline", "--graph", "--decorate"}:
+                    index += 1
+                elif item == "-n" and index + 1 < len(rest) and rest[index + 1].isdigit():
+                    if not 1 <= int(rest[index + 1]) <= 100:
+                        return False
+                    index += 2
+                else:
+                    return False
+            return True
+        if subcommand == "branch":
+            return rest in (["--show-current"], ["--list"])
+        if subcommand == "rev-parse":
+            return rest in (["--show-toplevel"], ["--is-inside-work-tree"], ["HEAD"])
+        if subcommand == "ls-files":
+            return not rest
+        if subcommand == "show":
+            return rest in (["--stat", "HEAD"], ["--oneline", "--no-patch", "HEAD"])
+        return False
+
+    if executable == "npm":
+        return args in (
+            ["test"], ["run", "build"], ["run", "lint"], ["run", "typecheck"]
+        )
+    if executable == "dotnet":
+        return args in (["test"], ["build"], ["--info"], ["--list-sdks"], ["--list-runtimes"])
+    if executable == "cargo":
+        return args in (["test"], ["check"], ["build"])
+    if executable == "go":
+        return args in (["test", "./..."], ["vet", "./..."], ["build", "./..."])
+    return False
+
+
+def _safe_output(value: str, limit: int) -> tuple[str, bool]:
+    cleaned = "".join(
+        char for char in value
+        if char in "\n\r\t" or (ord(char) >= 32 and ord(char) != 127)
+    )
+    return cleaned[:limit], len(cleaned) > limit
+
+
+class CommandRunner:
+    """Executa apenas comandos conhecidos, sem shell e após aprovação local."""
+
+    def __init__(
+        self,
+        workspace: str | Path,
+        *,
+        confirm_command: Callable[[list[str], Path], bool] | None = None,
+        timeout_seconds: int = 120,
+        max_output_chars: int = 20_000,
+        max_commands_per_session: int = 10,
+    ) -> None:
+        self.workspace = Path(workspace).expanduser().resolve()
+        if not self.workspace.is_dir():
+            raise CommandAccessError("O workspace precisa ser uma pasta existente.")
+        if not 1 <= timeout_seconds <= 300:
+            raise ValueError("timeout_seconds precisa ficar entre 1 e 300.")
+        if not 1 <= max_output_chars <= 100_000:
+            raise ValueError("max_output_chars precisa ficar entre 1 e 100000.")
+        if max_commands_per_session < 1:
+            raise ValueError("max_commands_per_session precisa ser maior que zero.")
+        self.confirm_command = confirm_command
+        self.timeout_seconds = timeout_seconds
+        self.max_output_chars = max_output_chars
+        self.max_commands_per_session = max_commands_per_session
+        self.commands_run = 0
+
+    def run(self, command: Sequence[str]) -> dict[str, object]:
+        if not isinstance(command, (list, tuple)) or not command:
+            raise CommandAccessError("O comando precisa ser uma lista de argumentos.")
+        if len(command) > 30 or any(
+            not isinstance(part, str) or not part or "\x00" in part or len(part) > 2000
+            for part in command
+        ):
+            raise CommandAccessError("Argumentos inválidos ou excessivamente longos.")
+        argv = list(command)
+        if not _allowed(argv):
+            raise CommandAccessError(
+                "Comando não permitido. São aceitos apenas testes, builds e consultas Git predefinidas."
+            )
+        if self.commands_run >= self.max_commands_per_session:
+            raise CommandAccessError("Limite de comandos desta sessão atingido.")
+        if self.confirm_command is None or not self.confirm_command(argv, self.workspace):
+            return {
+                "approved": False,
+                "return_code": None,
+                "timed_out": False,
+                "output": "Execução cancelada ou sem confirmação local.",
+                "output_truncated": False,
+            }
+
+        self.commands_run += 1
+        env = {
+            key: value for key, value in os.environ.items()
+            if not any(marker in key.upper() for marker in (
+                "API_KEY", "TOKEN", "SECRET", "PASSWORD", "CREDENTIAL"
+            ))
+            and key.upper() not in {
+                "PYTHONPATH", "PYTHONHOME", "NODE_OPTIONS", "GIT_CONFIG_COUNT"
+            }
+            and not key.upper().startswith(("GIT_CONFIG_KEY_", "GIT_CONFIG_VALUE_"))
+        }
+        try:
+            result = subprocess.run(
+                argv,
+                cwd=self.workspace,
+                env=env,
+                shell=False,
+                stdin=subprocess.DEVNULL,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.STDOUT,
+                text=True,
+                encoding="utf-8",
+                errors="replace",
+                timeout=self.timeout_seconds,
+                check=False,
+            )
+            output, truncated = _safe_output(result.stdout or "", self.max_output_chars)
+            return {
+                "approved": True,
+                "return_code": result.returncode,
+                "timed_out": False,
+                "output": output,
+                "output_truncated": truncated,
+            }
+        except subprocess.TimeoutExpired as exc:
+            raw = exc.stdout or ""
+            if isinstance(raw, bytes):
+                raw = raw.decode("utf-8", errors="replace")
+            output, truncated = _safe_output(str(raw), self.max_output_chars)
+            return {
+                "approved": True,
+                "return_code": None,
+                "timed_out": True,
+                "output": output + "\n[Tempo máximo de execução excedido.]",
+                "output_truncated": truncated,
+            }
+        except OSError as exc:
+            raise CommandAccessError(f"Não foi possível iniciar o comando: {exc}") from exc
