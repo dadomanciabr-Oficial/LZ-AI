@@ -434,13 +434,45 @@ class LZAIDesktop:
 
 
 def launch_gui(workspace: str | Path | None = None) -> int:
-    """Abre a aplicação desktop."""
+    """Exibe a abertura da LZ-AI e inicia a janela principal."""
     try:
         root = tk.Tk()
     except tk.TclError as exc:
         raise RuntimeError(
             "Não foi possível abrir a interface gráfica. Verifique se o Python foi instalado com Tk/Tcl."
         ) from exc
-    LZAIDesktop(root, Path(workspace) if workspace else None)
+
+    root.withdraw()
+    splash = tk.Toplevel(root)
+    splash.overrideredirect(True)
+    splash.configure(bg="#080c13")
+    width, height = 520, 290
+    x = max(0, (splash.winfo_screenwidth() - width) // 2)
+    y = max(0, (splash.winfo_screenheight() - height) // 2)
+    splash.geometry(f"{width}x{height}+{x}+{y}")
+    tk.Label(splash, text="LZ", fg=ACCENT, bg="#080c13",
+             font=("Segoe UI", 54, "bold")).pack(pady=(34, 0))
+    tk.Label(splash, text="LZ-AI", fg=TEXT, bg="#080c13",
+             font=("Segoe UI", 22, "bold")).pack()
+    tk.Label(splash, text="YOUR IDEAS. BUILT WITH INTELLIGENCE.",
+             fg=MUTED, bg="#080c13", font=("Segoe UI", 9, "bold")).pack(pady=(12, 22))
+    tk.Label(splash, text="INICIANDO SISTEMAS", fg=ACCENT, bg="#080c13",
+             font=("Segoe UI", 8, "bold")).pack()
+    progress = ttk.Progressbar(splash, mode="indeterminate", length=250)
+    progress.pack(pady=12)
+    progress.start(12)
+
+    def open_main() -> None:
+        progress.stop()
+        splash.destroy()
+        if workspace is None:
+            selected_workspace = Path.home() / "Documents" / "LZ-AI-Projects"
+            selected_workspace.mkdir(parents=True, exist_ok=True)
+        else:
+            selected_workspace = Path(workspace)
+        root.deiconify()
+        LZAIDesktop(root, selected_workspace)
+
+    root.after(1250, open_main)
     root.mainloop()
     return 0
