@@ -16,6 +16,20 @@ class VoiceAgentApprovalCommandTests(unittest.TestCase):
                 self.assertIsNone(_approval_command(value))
 
 
+    def test_safe_progress_phrases_do_not_expose_tool_details(self):
+        # As mensagens faladas são frases fixas; IDs, caminhos, diffs e
+        # argumentos de ferramentas permanecem apenas no terminal.
+        from pathlib import Path
+
+        source = Path("src/lz_ai/voice_agent.py").read_text(encoding="utf-8")
+        self.assertIn('audio.speak("Estou analisando sua solicitação.")', source)
+        self.assertIn(
+            'audio.speak("Preciso da sua autorização no terminal para continuar.")',
+            source,
+        )
+        self.assertNotIn("audio.speak(request.details)", source)
+        self.assertNotIn("audio.speak(request.summary)", source)
+
     def test_terminal_output_removes_control_and_format_characters(self):
         sample = "ok" + chr(27) + "[31m" + chr(0x200b) + "\npróximo"
         self.assertEqual(_safe_text(sample), "ok[31m\npróximo")
