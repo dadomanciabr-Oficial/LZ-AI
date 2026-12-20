@@ -124,6 +124,19 @@ class WorkspaceFilesTests(unittest.TestCase):
             with self.assertRaises(FileAccessError):
                 files.list_files(".git")
 
+    def test_blocks_secret_directories_and_env_suffixes(self) -> None:
+        with TemporaryDirectory() as folder:
+            secrets = Path(folder, "credentials")
+            secrets.mkdir()
+            Path(secrets, "token.txt").write_text("token", encoding="utf-8")
+            Path(folder, "production.env").write_text("PASSWORD=x", encoding="utf-8")
+            files = WorkspaceFiles(Workspace(folder))
+            self.assertEqual(files.list_files(), [])
+            with self.assertRaises(FileAccessError):
+                files.read_text("credentials/token.txt")
+            with self.assertRaises(FileAccessError):
+                files.read_text("production.env")
+
 
 if __name__ == "__main__":
     unittest.main()
