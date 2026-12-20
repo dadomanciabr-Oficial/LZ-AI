@@ -144,7 +144,7 @@ class VoiceSetupTests(unittest.TestCase):
             configured = json.loads(saved.read_text(encoding="utf-8"))
             self.assertEqual(configured["LZ_AI_WHISPER_CPP"], "whisper-cli.exe")
             self.assertEqual(configured["LZ_AI_PIPER"], "piper.exe")
-            self.assertIn("não baixa nem executa", output.getvalue())
+            self.assertIn("Não baixa nem executa", output.getvalue())
 
 class DiagnosticsTests(unittest.TestCase):
     def test_reports_windows_11_and_wsl2(self):
