@@ -14,7 +14,10 @@ from lz_ai.filesystem import WorkspaceFiles
 from lz_ai.model import ModelConfig, ModelError, OpenAICompatibleModel
 from lz_ai.platforms import detect_host, detect_wsl
 from lz_ai.sandbox import SandboxRunner
-from lz_ai.voice import VoiceState, VoiceStateMachine
+from lz_ai.voice import (
+    VoiceState, VoiceStateMachine, split_speech_chunks,
+    take_ready_speech_chunks,
+)
 from lz_ai.workspace import Workspace
 
 
@@ -111,6 +114,44 @@ def run_diagnostics() -> int:
     return 0
 
 
+def _stream_voice_response(
+    model: OpenAICompatibleModel,
+    messages: list[dict[str, Any]],
+    voice_io: LocalVoiceIO,
+    state: VoiceStateMachine,
+) -> tuple[str, str | None]:
+    """Fala frases à medida que chegam; retorna texto parcial e possível interrupção."""
+    fragments: list[str] = []
+    pending = ""
+    stream = model.stream_reply(messages)
+    print("\nLZ AI: ", end="", flush=True)
+    try:
+        for fragment in stream:
+            fragments.append(fragment)
+            pending += fragment
+            chunks, pending = take_ready_speech_chunks(pending)
+            for chunk in chunks:
+                print(_safe_terminal_text(chunk) + " ", end="", flush=True)
+                state.transition(VoiceState.SPEAKING)
+                interruption = voice_io.speak(chunk)
+                if interruption:
+                    return "".join(fragments).strip(), interruption
+                state.transition(VoiceState.THINKING)
+
+        if pending.strip():
+            for chunk in split_speech_chunks(pending.strip()):
+                print(_safe_terminal_text(chunk) + " ", end="", flush=True)
+                state.transition(VoiceState.SPEAKING)
+                interruption = voice_io.speak(chunk)
+                if interruption:
+                    return "".join(fragments).strip(), interruption
+                state.transition(VoiceState.THINKING)
+        print()
+        return "".join(fragments).strip(), None
+    finally:
+        stream.close()
+
+
 def run_chat(
     workspace: Path, *, agent_mode: bool = False, voice_mode: bool = False
 ) -> int:
@@ -175,23 +216,28 @@ def run_chat(
                 }:
                     print("Até mais!")
                     return 0
-                messages.append({"role": "user", "content": transcript})
-                state.transition(VoiceState.THINKING)
-                answer = agent.run(messages) if agent else model.reply(messages)
-                messages.append({"role": "assistant", "content": answer})
-                print(f"\nLZ AI: {_safe_terminal_text(answer)}")
-                while True:
-                    state.transition(VoiceState.SPEAKING)
-                    interruption = voice_io.speak(answer)
-                    if not interruption:
-                        break
-                    state.transition(VoiceState.INTERRUPTED)
-                    print(f"\nVocê me interrompeu: {_safe_terminal_text(interruption)}")
-                    messages.append({"role": "user", "content": interruption})
+                pending_transcript: str | None = transcript
+                while pending_transcript:
+                    messages.append({"role": "user", "content": pending_transcript})
                     state.transition(VoiceState.THINKING)
-                    answer = agent.run(messages) if agent else model.reply(messages)
-                    messages.append({"role": "assistant", "content": answer})
-                    print(f"\nLZ AI: {_safe_terminal_text(answer)}")
+                    if agent:
+                        answer = agent.run(messages)
+                        messages.append({"role": "assistant", "content": answer})
+                        print(f"\nLZ AI: {_safe_terminal_text(answer)}")
+                        state.transition(VoiceState.SPEAKING)
+                        interruption = voice_io.speak(answer)
+                    else:
+                        answer, interruption = _stream_voice_response(
+                            model, messages, voice_io, state
+                        )
+                        if answer:
+                            messages.append({"role": "assistant", "content": answer)
+                    if interruption:
+                        state.transition(VoiceState.INTERRUPTED)
+                        print(f"\nVocê me interrompeu: {_safe_terminal_text(interruption)}")
+                        pending_transcript = interruption
+                    else:
+                        pending_transcript = None
                 state.transition(VoiceState.LISTENING)
             except (EOFError, KeyboardInterrupt):
                 print("\nAté mais!")
