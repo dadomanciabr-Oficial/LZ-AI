@@ -15,7 +15,7 @@ from lz_ai.approval import ForegroundApprovalBroker
 from lz_ai.audio import LocalVoiceIO
 from lz_ai.model import ModelError
 from lz_ai.task_queue import TaskEventKind
-from lz_ai.voice import VoiceState, VoiceStateMachine
+from lz_ai.voice import VoiceState, VoiceStateMachine, split_speech_chunks
 
 
 def _safe_text(value: str) -> str:
@@ -73,7 +73,11 @@ class _VoiceAudioWorker:
             kind, payload = command
             try:
                 if kind == "speak":
-                    interruption = self.voice_io.speak(payload)
+                    interruption = None
+                    for chunk in split_speech_chunks(payload):
+                        interruption = self.voice_io.speak(chunk)
+                        if interruption:
+                            break
                     self.events.put(("spoken", interruption))
                 else:
                     transcript = self.voice_io.listen_and_transcribe(
