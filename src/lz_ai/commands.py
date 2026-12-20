@@ -25,7 +25,7 @@ def _allowed(argv: list[str]) -> bool:
     args = argv[1:]
 
     if executable in {"python", "python3", "py"}:
-        if executable == "py" and args and re.fullmatch(r"-3(?:\\.\\d+)?", args[0]):
+        if executable == "py" and args and re.fullmatch(r"-3(?:\.\d+)?", args[0]):
             args = args[1:]
         return args in (
             ["-m", "unittest"],
@@ -68,7 +68,7 @@ def _allowed(argv: list[str]) -> bool:
 def _safe_output(value: str, limit: int) -> tuple[str, bool]:
     cleaned = "".join(
         char for char in value
-        if char in "\\n\\r\\t" or unicodedata.category(char) not in {"Cc", "Cf", "Cs"}
+        if char in "\n\r\t" or unicodedata.category(char) not in {"Cc", "Cf", "Cs"}
     )
     return cleaned[:limit], len(cleaned) > limit
 
@@ -120,7 +120,7 @@ class CommandRunner:
         if not isinstance(command, (list, tuple)) or not command:
             raise CommandAccessError("O comando precisa ser uma lista de argumentos.")
         if len(command) > 30 or any(
-            not isinstance(part, str) or not part or "\\x00" in part or len(part) > 2000
+            not isinstance(part, str) or not part or "\x00" in part or len(part) > 2000
             for part in command
         ):
             raise CommandAccessError("Argumentos inválidos ou excessivamente longos.")
@@ -215,7 +215,7 @@ class CommandRunner:
             output, char_truncated = _safe_output(output_text, self.max_output_chars)
             truncated = bool(captured.get("truncated", False)) or char_truncated
             if timed_out:
-                output += "\\n[Tempo máximo de execução excedido.]"
+                output += "\n[Tempo máximo de execução excedido.]"
             return {
                 "approved": True,
                 "return_code": return_code,
