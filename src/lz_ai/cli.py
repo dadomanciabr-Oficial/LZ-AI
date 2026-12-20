@@ -669,6 +669,17 @@ def run_chat(
 
 def main() -> int:
     args = build_parser().parse_args()
+    if args.gui:
+        if args.model_setup or args.model_doctor or args.voice_setup or args.voice_doctor or args.chat or args.agent or args.voice or args.doctor:
+            print("Use --gui separadamente dos modos de terminal e diagnóstico.")
+            return 2
+        from lz_ai.gui import launch_gui
+        try:
+            selected_workspace = None if args.workspace == Path.cwd() else args.workspace
+            return launch_gui(selected_workspace)
+        except RuntimeError as exc:
+            print(f"Não foi possível iniciar a interface gráfica: {exc}")
+            return 2
     if args.model_setup:
         if args.model_doctor or args.voice_setup or args.voice_doctor or args.chat or args.agent or args.voice or args.doctor:
             print("Use --model-setup separadamente dos modos de conversa e diagnóstico.")
