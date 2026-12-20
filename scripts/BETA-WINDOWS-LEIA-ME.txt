@@ -24,9 +24,10 @@ COMO ABRIR
 INCLUIDO NESTA BETA
 - Tela de abertura com identidade visual LZ-AI.
 - Interface desktop escura com conversa central.
-- Agente de projeto com historico de conversa e fila serial.
+- Agente de projeto com historico de conversa, fila serial e botao para solicitar o cancelamento da tarefa ativa.
 - Painel lateral que lista arquivos do workspace.
-- Opcao de abrir arquivos e salvar uma copia em outro local.\n- Exportacao do projeto inteiro em ZIP, preservando arquivos binarios visiveis.
+- Opcao de abrir arquivos e salvar uma copia em outro local.
+- Exportacao do projeto inteiro em ZIP, preservando arquivos binarios visiveis.
 - Pedido de autorizacao antes de salvar alteracoes em arquivos.
 - Ferramentas CLI de diagnostico como alternativa.
 
