@@ -12,9 +12,9 @@ class CommandPolicyTests(unittest.TestCase):
     def test_allows_only_predefined_development_commands(self):
         self.assertTrue(_allowed(["python", "-m", "unittest"]))
         self.assertTrue(_allowed(["git", "status", "--short"]))
-        self.assertTrue(_allowed(["dotnet", "test"]))
-        self.assertTrue(_allowed(["cargo", "build"]))
-        self.assertTrue(_allowed(["go", "test", "./..."]))
+        self.assertFalse(_allowed(["dotnet", "test"]))
+        self.assertFalse(_allowed(["cargo", "build"]))
+        self.assertFalse(_allowed(["go", "test", "./..."]))
 
     def test_rejects_shells_scripts_and_dangerous_git_commands(self):
         for command in (
