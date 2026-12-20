@@ -1,5 +1,12 @@
 # Roadmap
 
+## Direção do produto
+
+- **Aplicação hospedeira:** o LZ-AI será executado somente no Windows 11.
+- **Sistemas-alvo dos projetos:** Windows e Linux.
+- **Linux:** integração opcional com WSL2 para usar toolchains Linux, compilar, empacotar e testar artefatos.
+- **macOS:** fora do escopo atual; não criar versão do LZ-AI nem pipeline de build macOS nesta fase.
+
 ## Fase 0 — Fundação
 - [x] Criar pacote Python e configuração inicial.
 - [x] Criar CLI mínima.
@@ -22,7 +29,7 @@
 - [x] Execução inicial de testes Python e compilação com limites de tempo e saída.
 - [ ] Criar checkpoints Git e permitir operações de escrita com confirmação.
 - [ ] Implementar ciclo de correção com limite de tentativas e revisão do diff antes de aplicar.
-- [ ] Implementar isolamento real de processos por sistema operacional antes de ampliar a execução.
+- [ ] Implementar sandbox real para processos executados no Windows 11 antes de ampliar a execução.
 
 ## Fase 3 — Visão e interface
 - [ ] Captura de tela sob solicitação.
@@ -35,10 +42,13 @@
 - [ ] Extração e processamento em partes.
 - [ ] Indexação local opcional para projetos grandes.
 
-## Fase 5 — Builds
-- [ ] Empacotamento Windows.
-- [ ] Empacotamento Linux.
-- [ ] Build e testes nativos macOS.
+## Fase 5 — Builds para sistemas-alvo
+- [ ] Empacotamento Windows (EXE/instalador conforme a tecnologia do projeto).
+- [ ] Detectar/configurar WSL2 e uma distribuição Linux.
+- [ ] Preparar workspace Linux controlado e integração explícita de arquivos.
+- [ ] Compilar e empacotar projetos Linux dentro do ambiente Linux/WSL2.
+- [ ] Testar artefatos em distribuições e versões-alvo documentadas.
+- [ ] Não prometer compatibilidade universal entre distribuições sem testes.
 
 ## Execução de comandos — primeira versão
 - [x] Execução sem shell e com lista de comandos predefinidos.
@@ -46,7 +56,8 @@
 - [x] Timeout de 120 segundos por padrão e limite de 10 comandos por sessão.
 - [x] Remoção de variáveis de ambiente comuns de segredos antes de iniciar o processo filho.
 - [x] Limitar a memória da captura de saída e continuar drenando o pipe para evitar bloqueio do processo.
-- [ ] Avaliar isolamento real de processos por sistema operacional (sandbox), sem confundir diretório de trabalho com isolamento.
+- [ ] Implementar e testar isolamento real de processos no Windows 11; sem confundir diretório de trabalho com isolamento.
+- [ ] Projetar integração WSL2 separada, sem tratar o WSL como sandbox automaticamente.
 - [ ] Expandir comandos de build para outras linguagens após testes de segurança e compatibilidade.
 
-**Limitação atual:** o executor não é uma sandbox. Código Python executado nos testes ainda pode acessar recursos permitidos à conta do usuário. O isolamento real está sendo tratado separadamente antes de ampliar a execução.
+**Limitação atual:** o executor não é uma sandbox. Código Python executado nos testes ainda pode acessar recursos permitidos à conta do usuário. A integração WSL2 para builds Linux também ainda não está implementada. O isolamento real e os fluxos de build devem ser validados antes de anunciar essas capacidades.
