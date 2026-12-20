@@ -667,6 +667,7 @@ int wmain(int argc, wchar_t* argv[]) {
 
     if (!run_job_object_descendant_test()) return 85;
     if (!run_job_object_process_memory_limit_test()) return 92;
+    if (!run_job_object_active_process_limit_test()) return 89;
 
     // Este teste tenta ler, escrever e excluir arquivos temporários fora da área autorizada.
     if (!SetEnvironmentVariableW(L"LZAI_TEST_SECRET", L"PRIVATE_TEST_CANARY")) { print_error(L"SetEnvironmentVariableW (canário)"); return 1; }
