@@ -30,6 +30,7 @@ class LocalVoiceIO:
         *,
         sample_rate: int = 16_000,
         threshold: int = 500,
+        barge_in_threshold: int = 1200,
         silence_seconds: float = 0.8,
         max_utterance_seconds: float = 20.0,
         listen_timeout_seconds: float = 30.0,
@@ -84,6 +85,7 @@ class LocalVoiceIO:
             required["LZ_AI_PIPER"] or "",
             Path(required["LZ_AI_PIPER_MODEL"] or ""),
             threshold=int(os.getenv("LZ_AI_VOICE_THRESHOLD", "500")),
+            barge_in_threshold=int(os.getenv("LZ_AI_BARGE_IN_THRESHOLD", "1200")),
         )
 
     @staticmethod
@@ -184,10 +186,14 @@ class LocalVoiceIO:
                 raise VoiceAudioError(f"Whisper.cpp não conseguiu transcrever: {exc}") from exc
         return result.stdout.strip()
 
-    def speak(self, text: str) -> None:
-        """Sintetiza uma resposta localmente e reproduz o WAV gerado pelo Piper."""
+    def speak(self, text: str) -> str | None:
+        """Fala pelo Piper e interrompe a reprodução se detectar a voz do usuário.
+
+        Retorna a transcrição local da interrupção, ou None se a fala terminar normalmente.
+        Requer dispositivo duplex (microfone e saída simultâneos).
+        """
         if not text.strip():
-            return
+            return None
         try:
             import sounddevice as sd
         except ImportError as exc:
@@ -219,16 +225,117 @@ class LocalVoiceIO:
                     channels = wav_file.getnchannels()
                     sample_width = wav_file.getsampwidth()
                     sample_rate = wav_file.getframerate()
-                    frames = wav_file.readframes(wav_file.getnframes())
-                if sample_width != 2 or channels not in {1, 2}:
-                    raise VoiceAudioError("Piper gerou WAV em formato não suportado.")
-                with sd.RawOutputStream(
-                    samplerate=sample_rate,
-                    channels=channels,
-                    dtype="int16",
-                ) as output:
-                    output.write(frames)
+                    playback = wav_file.readframes(wav_file.getnframes())
+                if sample_width != 2 or channels != 1:
+                    raise VoiceAudioError(
+                        "A voz Piper precisa gerar WAV PCM mono de 16 bits para interrupção."
+                    )
+                if not playback:
+                    return None
             except VoiceAudioError:
                 raise
             except Exception as exc:
-                raise VoiceAudioError(f"Falha ao reproduzir a voz: {exc}") from exc
+                raise VoiceAudioError(f"Não foi possível ler o áudio do Piper: {exc}") from exc
+
+            block_frames = 1024
+            silence_blocks_required = max(
+                1, math.ceil(self.silence_seconds * sample_rate / block_frames)
+            )
+            pre_roll: list[bytes] = []
+            captured: list[bytes] = []
+            playback_offset = 0
+            speech_started = False
+            silent_blocks = 0
+            speech_started_at: float | None = None
+
+            def callback(indata, outdata, frames, time_info, status):
+                nonlocal playback_offset, speech_started, silent_blocks, speech_started_at
+                if status:
+                    pass
+                incoming = bytes(indata)
+                level = self._rms(incoming)
+                if not speech_started:
+                    pre_roll.append(incoming)
+                    if len(pre_roll) > 4:
+                        pre_roll.pop(0)
+                    if level >= self.barge_in_threshold:
+                        speech_started = True
+                        speech_started_at = time.monotonic()
+                        captured.extend(pre_roll)
+                        pre_roll.clear()
+                else:
+                    captured.append(incoming)
+                    if level < self.barge_in_threshold:
+                        silent_blocks += 1
+                    else:
+                        silent_blocks = 0
+
+                if speech_started:
+                    outdata[:] = bytes(len(outdata))
+                    elapsed = time.monotonic() - (speech_started_at or time.monotonic())
+                    if (
+                        silent_blocks >= silence_blocks_required
+                        or elapsed >= self.max_utterance_seconds
+                    ):
+                        raise sd.CallbackStop
+                    return
+
+                remaining = len(playback) - playback_offset
+                amount = min(len(outdata), max(0, remaining))
+                if amount:
+                    outdata[:amount] = playback[playback_offset:playback_offset + amount]
+                    playback_offset += amount
+                if amount < len(outdata):
+                    outdata[amount:] = bytes(len(outdata) - amount)
+                if playback_offset >= len(playback):
+                    raise sd.CallbackStop
+
+            try:
+                print("Falando... você pode me interromper.")
+                with sd.RawStream(
+                    samplerate=sample_rate,
+                    blocksize=block_frames,
+                    channels=(1, 1),
+                    dtype="int16",
+                    callback=callback,
+                ) as stream:
+                    while stream.active:
+                        sd.sleep(30)
+            except Exception as exc:
+                if isinstance(exc, KeyboardInterrupt):
+                    raise
+                raise VoiceAudioError(
+                    f"Falha na reprodução duplex (microfone + alto-falante): {exc}"
+                ) from exc
+
+            if not speech_started or not captured:
+                return None
+
+            interrupt_wav = Path(temp_dir) / "interruption.wav"
+            with wave.open(str(interrupt_wav), "wb") as wav_file:
+                wav_file.setnchannels(1)
+                wav_file.setsampwidth(2)
+                wav_file.setframerate(sample_rate)
+                wav_file.writeframes(b"".join(captured))
+            try:
+                result = subprocess.run(
+                    [
+                        self.whisper_executable,
+                        "-m", str(self.whisper_model),
+                        "-f", str(interrupt_wav),
+                        "-nt",
+                        "-l", "pt",
+                    ],
+                    check=True,
+                    capture_output=True,
+                    text=True,
+                    encoding="utf-8",
+                    errors="replace",
+                    timeout=90,
+                )
+            except (OSError, subprocess.SubprocessError) as exc:
+                raise VoiceAudioError(
+                    f"Whisper.cpp não conseguiu transcrever a interrupção: {exc}"
+                ) from exc
+            transcript = result.stdout.strip()
+            return transcript or None
