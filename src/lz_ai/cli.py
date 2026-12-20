@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import argparse
 import os
+import queue
+import threading
 from pathlib import Path
 import shutil
 import unicodedata
@@ -11,6 +13,7 @@ from typing import Any
 
 from lz_ai import __version__
 from lz_ai.agent import WorkspaceAgent
+from lz_ai.approval import ForegroundApprovalBroker
 from lz_ai.audio import LocalVoiceIO, VoiceAudioError
 from lz_ai.filesystem import WorkspaceFiles
 from lz_ai.model import ModelConfig, ModelError, OpenAICompatibleModel
@@ -227,9 +230,59 @@ def _stream_voice_response(
         stream.close()
 
 
+
+def run_agent_with_foreground_approval(
+    agent: WorkspaceAgent,
+    messages: list[dict[str, Any]],
+    broker: ForegroundApprovalBroker,
+) -> str:
+    """Executa o agente em worker e atende aprovações na thread do terminal."""
+    outcome: queue.Queue[tuple[bool, str]] = queue.Queue(maxsize=1)
+
+    def execute() -> None:
+        try:
+            outcome.put((True, agent.run(messages)))
+        except Exception as exc:
+            outcome.put((False, str(exc)))
+
+    worker = threading.Thread(target=execute, name="lz-ai-agent-worker", daemon=True)
+    worker.start()
+    try:
+        while worker.is_alive() or broker.pending_count:
+            try:
+                request = broker.next_request(timeout=0.1)
+            except queue.Empty:
+                continue
+            print("\\n" + "=" * 72)
+            print("AUTORIZAÇÃO NECESSÁRIA — nenhuma alteração foi aplicada ainda.")
+            print(f"Tipo: {_safe_terminal_text(request.kind)}")
+            print(f"Resumo: {_safe_terminal_text(request.summary)}")
+            print("-" * 72)
+            print(_safe_terminal_text(request.details))
+            print("-" * 72)
+            answer = input("Autorizar esta operação? Digite S para aprovar [s/N]: ")
+            approved = answer.strip().casefold() in {"s", "sim"}
+            broker.resolve(request.request_id, approved)
+        worker.join()
+    except (EOFError, KeyboardInterrupt):
+        broker.close()
+        worker.join()
+        raise
+    if outcome.empty():
+        raise RuntimeError("O agente terminou sem fornecer um resultado.")
+    succeeded, value = outcome.get_nowait()
+    if not succeeded:
+        raise RuntimeError(value)
+    return value
+
+
 def run_chat(
     workspace: Path, *, agent_mode: bool = False, voice_mode: bool = False
 ) -> int:
+    approval_broker = (
+        ForegroundApprovalBroker()
+        if agent_mode and not voice_mode else None
+    )
     try:
         config = ModelConfig.from_env()
         model = OpenAICompatibleModel(config)
@@ -237,7 +290,10 @@ def run_chat(
             WorkspaceAgent(
                 model,
                 WorkspaceFiles(Workspace(workspace)),
-                confirm_edit=confirm_file_edit,
+                confirm_edit=confirm_file_edit if approval_broker is None else None,
+                approval_request=(
+                    approval_broker.request if approval_broker is not None else None
+                ),
                 command_runner=SandboxRunner(workspace, confirm_command=confirm_command),
             )
             if agent_mode else None
@@ -317,7 +373,7 @@ def run_chat(
             except (EOFError, KeyboardInterrupt):
                 print("\nAté mais!")
                 return 0
-            except (ModelError, VoiceAudioError) as exc:
+            except (ModelError, VoiceAudioError, RuntimeError) as exc:
                 if messages and messages[-1].get("role") == "user":
                     messages.pop()
                 print(f"Erro no modo de voz: {exc}")
@@ -343,8 +399,12 @@ def run_chat(
             continue
         messages.append({"role": "user", "content": prompt})
         try:
-            answer = agent.run(messages) if agent else model.reply(messages)
-        except ModelError as exc:
+            answer = (
+                run_agent_with_foreground_approval(agent, messages, approval_broker)
+                if agent and approval_broker is not None
+                else agent.run(messages) if agent else model.reply(messages)
+            )
+        except (ModelError, RuntimeError) as exc:
             messages.pop()
             print(f"Erro na conexão: {exc}")
             continue
