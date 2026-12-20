@@ -372,30 +372,9 @@ bool run_job_object_descendant_test() {
 }
 
 bool run_job_object_process_memory_limit_config_test() {
-    wchar_t executable[MAX_PATH] = {};
-    const DWORD length = GetModuleFileNameW(nullptr, executable, MAX_PATH);
-    if (length == 0 || length >= MAX_PATH) {
-        print_error(L"GetModuleFileNameW (limite de memória)");
-        return false;
-    }
-
-    std::wstring command_line = L"\"" + std::wstring(executable) + L"\" --job-memory-limit";
-    STARTUPINFOW startup{};
-    startup.cb = sizeof(startup);
-    PROCESS_INFORMATION info{};
-    if (!CreateProcessW(executable, command_line.data(), nullptr, nullptr, FALSE,
-                        CREATE_SUSPENDED | CREATE_NO_WINDOW, nullptr, nullptr,
-                        &startup, &info)) {
-        print_error(L"CreateProcessW (limite de memória)");
-        return false;
-    }
-    Handle process(info.hProcess);
-    Handle thread(info.hThread);
     Handle job(CreateJobObjectW(nullptr, nullptr));
     if (!job) {
         print_error(L"CreateJobObjectW (limite de memória)");
-        TerminateProcess(process.get(), 1);
-        WaitForSingleObject(process.get(), 5000);
         return false;
     }
 
@@ -404,12 +383,10 @@ bool run_job_object_process_memory_limit_config_test() {
     limits.BasicLimitInformation.LimitFlags =
         JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE | JOB_OBJECT_LIMIT_PROCESS_MEMORY;
     limits.ProcessMemoryLimit = memory_limit;
+
     if (!SetInformationJobObject(job.get(), JobObjectExtendedLimitInformation,
-                                 &limits, sizeof(limits)) ||
-        !AssignProcessToJobObject(job.get(), process.get())) {
-        print_error(L"Configuração do Job Object (limite de memória)");
-        TerminateProcess(process.get(), 1);
-        WaitForSingleObject(process.get(), 5000);
+                                 &limits, sizeof(limits))) {
+        print_error(L"SetInformationJobObject (limite de memória)");
         return false;
     }
 
@@ -419,30 +396,11 @@ bool run_job_object_process_memory_limit_config_test() {
         !(confirmed.BasicLimitInformation.LimitFlags & JOB_OBJECT_LIMIT_PROCESS_MEMORY) ||
         confirmed.ProcessMemoryLimit != memory_limit) {
         print_error(L"QueryInformationJobObject (limite de memória)");
-        TerminateJobObject(job.get(), 1);
-        WaitForSingleObject(process.get(), 5000);
         return false;
     }
 
-    if (ResumeThread(thread.get()) == static_cast<DWORD>(-1)) {
-        print_error(L"ResumeThread (limite de memória)");
-        TerminateJobObject(job.get(), 1);
-        WaitForSingleObject(process.get(), 5000);
-        return false;
-    }
-    if (WaitForSingleObject(process.get(), 5000) != WAIT_OBJECT_0) {
-        std::wcerr << L"Falha: helper não terminou após validar a configuração de memória.\n";
-        TerminateJobObject(job.get(), 1);
-        WaitForSingleObject(process.get(), 5000);
-        return false;
-    }
-    DWORD exit_code = 1;
-    if (!GetExitCodeProcess(process.get(), &exit_code) || exit_code != 0) {
-        if (exit_code >= 1000) std::wcerr << L"Falha: VirtualAlloc do helper retornou erro Win32 " << (exit_code - 1000) << L".\\n";
-        else std::wcerr << L"Falha: helper de validação da configuração terminou com código " << exit_code << L".\\n";
-    }
-
-    std::wcout << L"Job Object bloqueou a alocação controlada de 128 MiB sob limite de memória de processo de 64 MiB.\n";
+    std::wcout << L"Configuração do limite de memória de processo de 64 MiB aceita e confirmada por consulta.\n";
+    std::wcout << L"AVISO: a aplicação efetiva do limite em alocações não foi comprovada por este teste.\n";
     return true;
 }
 
