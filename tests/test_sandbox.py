@@ -67,7 +67,7 @@ class SandboxPolicyTests(unittest.TestCase):
         with TemporaryDirectory() as folder:
             backend = FakeBackend()
             runner = SandboxRunner(folder, backend=backend, confirm_command=lambda command, workspace: True)
-            for command in ([], ["python", "bad\x00arg"], ["python"] * 65):
+            for command in ([], ["python", "bad" + chr(0) + "arg"], ["python"] * 65):
                 with self.subTest(command=command), self.assertRaises(ValueError):
                     runner.run(command)
             self.assertEqual(backend.calls, [])
