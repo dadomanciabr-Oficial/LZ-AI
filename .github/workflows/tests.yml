@@ -62,3 +62,5 @@ jobs:
         run: cmake -S native/windows_sandbox -B build/windows-sandbox -A x64
       - name: Compilar protótipo nativo
         run: cmake --build build/windows-sandbox --config Release
+      - name: Executar prova AppContainer
+        run: .\build\windows-sandbox\Release\lz-ai-appcontainer-probe.exe
