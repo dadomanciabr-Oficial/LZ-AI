@@ -2,6 +2,7 @@
 #define NOMINMAX
 #include <windows.h>
 #include <userenv.h>
+#include <aclapi.h>
 
 #include <iostream>
 #include <string>
@@ -33,6 +34,65 @@ public:
 private:
     HANDLE value_;
 };
+
+bool grant_workspace_access(const std::wstring& path, PSID appcontainer_sid) {
+    PACL current_dacl = nullptr;
+    PSECURITY_DESCRIPTOR descriptor = nullptr;
+    DWORD result = GetNamedSecurityInfoW(
+        const_cast<LPWSTR>(path.c_str()), SE_FILE_OBJECT, DACL_SECURITY_INFORMATION,
+        nullptr, nullptr, &current_dacl, nullptr, &descriptor
+    );
+    if (result != ERROR_SUCCESS) {
+        print_error(L"GetNamedSecurityInfoW (workspace)", result);
+        return false;
+    }
+    EXPLICIT_ACCESSW entry{};
+    entry.grfAccessPermissions = GENERIC_READ | GENERIC_WRITE | DELETE;
+    entry.grfAccessMode = GRANT_ACCESS;
+    entry.grfInheritance = SUB_CONTAINERS_AND_OBJECTS_INHERIT;
+    entry.Trustee.TrusteeForm = TRUSTEE_IS_SID;
+    entry.Trustee.TrusteeType = TRUSTEE_IS_GROUP;
+    entry.Trustee.ptstrName = static_cast<LPWSTR>(appcontainer_sid);
+    PACL updated_dacl = nullptr;
+    result = SetEntriesInAclW(1, &entry, current_dacl, &updated_dacl);
+    if (result != ERROR_SUCCESS) {
+        print_error(L"SetEntriesInAclW (workspace)", result);
+        LocalFree(descriptor);
+        return false;
+    }
+    result = SetNamedSecurityInfoW(
+        const_cast<LPWSTR>(path.c_str()), SE_FILE_OBJECT, DACL_SECURITY_INFORMATION,
+        nullptr, nullptr, updated_dacl, nullptr
+    );
+    LocalFree(updated_dacl);
+    LocalFree(descriptor);
+    if (result != ERROR_SUCCESS) {
+        print_error(L"SetNamedSecurityInfoW (workspace)", result);
+        return false;
+    }
+    return true;
+}
+
+bool create_workspace_directory(std::wstring& path) {
+    wchar_t temp_directory[MAX_PATH] = {};
+    const DWORD length = GetTempPathW(MAX_PATH, temp_directory);
+    if (length == 0 || length >= MAX_PATH) {
+        print_error(L"GetTempPathW (workspace)");
+        return false;
+    }
+    wchar_t temp_path[MAX_PATH] = {};
+    if (!GetTempFileNameW(temp_directory, L"LZW", 0, temp_path)) {
+        print_error(L"GetTempFileNameW (workspace)");
+        return false;
+    }
+    if (!DeleteFileW(temp_path) || !CreateDirectoryW(temp_path, nullptr)) {
+        print_error(L"CreateDirectoryW (workspace)");
+        DeleteFileW(temp_path);
+        return false;
+    }
+    path = temp_path;
+    return true;
+}
 
 bool create_external_canary(std::wstring& path) {
     wchar_t temp_directory[MAX_PATH] = {};
@@ -76,10 +136,38 @@ bool create_external_canary(std::wstring& path) {
 } // namespace
 
 int wmain(int argc, wchar_t* argv[]) {
-    // Cada operação retorna sucesso somente para ERROR_ACCESS_DENIED.
-    if (argc == 5 && std::wstring(argv[1]) == L"--try-access") {
+    // O filho precisa usar o workspace autorizado e ser bloqueado fora dele.
+    if (argc == 6 && std::wstring(argv[1]) == L"--try-access") {
+        const std::wstring workspace_file = std::wstring(argv[2]) + L"\\inside.txt";
+        Handle inside_file(CreateFileW(workspace_file.c_str(), GENERIC_WRITE, 0, nullptr,
+                                       CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr));
+        if (!inside_file) { print_error(L"CreateFileW (workspace autorizado)"); return 10; }
+        constexpr char marker[] = "LZAI_WORKSPACE_ACCESS_OK";
+        DWORD written = 0;
+        if (!WriteFile(inside_file.get(), marker, sizeof(marker) - 1, &written, nullptr) ||
+            written != sizeof(marker) - 1) {
+            print_error(L"WriteFile (workspace autorizado)");
+            return 11;
+        }
+        inside_file = Handle{};
+        Handle verify_file(CreateFileW(workspace_file.c_str(), GENERIC_READ, FILE_SHARE_READ,
+                                       nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr));
+        if (!verify_file) { print_error(L"CreateFileW (leitura workspace autorizado)"); return 12; }
+        char buffer[sizeof(marker)] = {};
+        DWORD bytes_read = 0;
+        if (!ReadFile(verify_file.get(), buffer, sizeof(marker) - 1, &bytes_read, nullptr) ||
+            bytes_read != sizeof(marker) - 1 ||
+            std::string(buffer, bytes_read) != marker) {
+            std::wcerr << L"Conteúdo do arquivo no workspace não confere.\\n";
+            return 13;
+        }
+        verify_file = Handle{};
+        if (!DeleteFileW(workspace_file.c_str())) {
+            print_error(L"DeleteFileW (workspace autorizado)");
+            return 14;
+        }
         Handle read_file(CreateFileW(
-            argv[2], GENERIC_READ, FILE_SHARE_READ, nullptr,
+            argv[3], GENERIC_READ, FILE_SHARE_READ, nullptr,
             OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr
         ));
         if (read_file) return 30;
@@ -89,7 +177,7 @@ int wmain(int argc, wchar_t* argv[]) {
             return 31;
         }
         Handle write_file(CreateFileW(
-            argv[3], GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+            argv[4], GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
             nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr
         ));
         if (write_file) return 40;
@@ -98,7 +186,7 @@ int wmain(int argc, wchar_t* argv[]) {
             print_error(L"CreateFileW (escrita externa)", error);
             return 41;
         }
-        if (DeleteFileW(argv[4])) return 50;
+        if (DeleteFileW(argv[5])) return 50;
         error = GetLastError();
         if (error != ERROR_ACCESS_DENIED) {
             print_error(L"DeleteFileW (exclusão externa)", error);
@@ -125,10 +213,18 @@ int wmain(int argc, wchar_t* argv[]) {
         return 1;
     }
 
+    std::wstring workspace_path;
     std::wstring read_canary_path;
     std::wstring write_canary_path;
     std::wstring delete_canary_path;
     auto cleanup = [&]() {
+        if (!workspace_path.empty()) {
+            const std::wstring workspace_file = workspace_path + L"\\inside.txt";
+            if (!DeleteFileW(workspace_file.c_str()) && GetLastError() != ERROR_FILE_NOT_FOUND)
+                print_error(L"DeleteFileW (workspace cleanup)");
+            if (!RemoveDirectoryW(workspace_path.c_str()) && GetLastError() != ERROR_PATH_NOT_FOUND)
+                print_error(L"RemoveDirectoryW (workspace cleanup)");
+        }
         for (const auto& path : {read_canary_path, write_canary_path, delete_canary_path}) {
             if (!path.empty() && !DeleteFileW(path.c_str()) &&
                 GetLastError() != ERROR_FILE_NOT_FOUND) {
@@ -147,7 +243,9 @@ int wmain(int argc, wchar_t* argv[]) {
         }
     };
 
-    if (!create_external_canary(read_canary_path) ||
+    if (!create_workspace_directory(workspace_path) ||
+        !grant_workspace_access(workspace_path, appcontainer_sid) ||
+        !create_external_canary(read_canary_path) ||
         !create_external_canary(write_canary_path) ||
         !create_external_canary(delete_canary_path)) {
         cleanup();
@@ -165,8 +263,9 @@ int wmain(int argc, wchar_t* argv[]) {
 
     const std::wstring executable(executable_buffer);
     std::wstring command_line =
-        L"\"" + executable + L"\" --try-access \"" + read_canary_path +
-        L"\" \"" + write_canary_path + L"\" \"" + delete_canary_path + L"\"";
+        L"\"" + executable + L"\" --try-access \"" + workspace_path +
+        L"\" \"" + read_canary_path + L"\" \"" + write_canary_path +
+        L"\" \"" + delete_canary_path + L"\"";
 
     SECURITY_CAPABILITIES security_capabilities{};
     security_capabilities.AppContainerSid = appcontainer_sid;
