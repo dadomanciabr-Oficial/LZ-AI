@@ -163,7 +163,7 @@ int run_job_helper(int argc, wchar_t* argv[]) {
         wchar_t executable[MAX_PATH] = {};
         const DWORD length = GetModuleFileNameW(nullptr, executable, MAX_PATH);
         if (length == 0 || length >= MAX_PATH) return 86;
-        std::wstring command_line = L"\"" + std::wstring(executable) + L"\\\" --job-descendant";
+        std::wstring command_line = L"\"" + std::wstring(executable) + L"\" --job-descendant";
         STARTUPINFOW startup{};
         startup.cb = sizeof(startup);
         PROCESS_INFORMATION child{};
@@ -173,7 +173,7 @@ int run_job_helper(int argc, wchar_t* argv[]) {
             Handle child_thread(child.hThread);
             TerminateProcess(child_process.get(), 1);
             WaitForSingleObject(child_process.get(), 5000);
-            std::wcerr << L"Falha: Job Object permitiu criar processo além do limite.\\n";
+            std::wcerr << L"Falha: Job Object permitiu criar processo além do limite.\n";
             return 87;
         }
         const DWORD error = GetLastError();
@@ -360,7 +360,7 @@ bool run_job_object_active_process_limit_test() {
         return false;
     }
 
-    std::wstring command_line = L"\"" + std::wstring(executable) + L"\\\" --job-process-limit";
+    std::wstring command_line = L"\"" + std::wstring(executable) + L"\" --job-process-limit";
     STARTUPINFOW startup{};
     startup.cb = sizeof(startup);
     PROCESS_INFORMATION info{};
@@ -401,18 +401,18 @@ bool run_job_object_active_process_limit_test() {
 
     const DWORD wait_result = WaitForSingleObject(process.get(), 5000);
     if (wait_result != WAIT_OBJECT_0) {
-        std::wcerr << L"Falha: helper não terminou após testar o limite de processos.\\n";
+        std::wcerr << L"Falha: helper não terminou após testar o limite de processos.\n";
         TerminateJobObject(job.get(), 1);
         WaitForSingleObject(process.get(), 5000);
         return false;
     }
     DWORD exit_code = 1;
     if (!GetExitCodeProcess(process.get(), &exit_code) || exit_code != 0) {
-        std::wcerr << L"Falha: Job Object não impediu criação além do limite de processos.\\n";
+        std::wcerr << L"Falha: Job Object não impediu criação além do limite de processos.\n";
         return false;
     }
 
-    std::wcout << L"Job Object bloqueou a criação de processo acima do limite ativo configurado.\\n";
+    std::wcout << L"Job Object bloqueou a criação de processo acima do limite ativo configurado.\n";
     return true;
 }
 
