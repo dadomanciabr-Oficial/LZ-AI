@@ -38,6 +38,14 @@ class DesktopGuiTests(unittest.TestCase):
             finally:
                 archive_path.unlink(missing_ok=True)
 
+    def test_project_export_refuses_destination_inside_workspace(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            (root / "app.py").write_text("print('hello')", encoding="utf-8")
+            files = WorkspaceFiles(Workspace(root))
+            with self.assertRaisesRegex(ValueError, "fora da pasta do projeto"):
+                export_workspace_zip(files, root / "project.zip")
+
     def test_file_size_formatting(self):
         self.assertEqual(LZAIDesktop._format_size(512), "512 B")
         self.assertEqual(LZAIDesktop._format_size(2048), "2.0 KB")
