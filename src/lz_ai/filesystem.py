@@ -159,6 +159,62 @@ class WorkspaceFiles:
                 f"O arquivo não é texto UTF-8: {relative_path}"
             ) from exc
 
+    def read_text_lines(
+        self,
+        relative_path: str | Path,
+        *,
+        start_line: int = 1,
+        max_lines: int = 250,
+        max_bytes: int = 200_000,
+    ) -> tuple[str, int, bool]:
+        """Lê um trecho por linhas para permitir analisar arquivos maiores em partes."""
+        if not isinstance(start_line, int) or isinstance(start_line, bool) or start_line < 1:
+            raise ValueError("start_line precisa ser um inteiro a partir de 1.")
+        if not isinstance(max_lines, int) or isinstance(max_lines, bool) or not 1 <= max_lines <= 500:
+            raise ValueError("max_lines precisa ficar entre 1 e 500.")
+        if max_bytes < 1:
+            raise ValueError("max_bytes precisa ser maior que zero.")
+
+        path = self._safe_path(relative_path)
+        self._check_visible_path(path)
+        if not path.is_file():
+            raise FileAccessError(f"Não é um arquivo regular: {relative_path}")
+
+        lines: list[bytes] = []
+        total_bytes = 0
+        try:
+            with path.open("rb") as stream:
+                for _ in range(start_line - 1):
+                    if not stream.readline():
+                        break
+                while len(lines) < max_lines:
+                    position = stream.tell()
+                    line = stream.readline()
+                    if not line:
+                        break
+                    if total_bytes + len(line) > max_bytes:
+                        stream.seek(position)
+                        if not lines:
+                            raise FileAccessError(
+                                f"Uma linha excede o limite de {max_bytes} bytes."
+                            )
+                        break
+                    lines.append(line)
+                    total_bytes += len(line)
+                has_more = stream.tell() < path.stat().st_size
+        except OSError as exc:
+            raise FileAccessError(f"Não foi possível ler {relative_path}: {exc}") from exc
+
+        raw_content = b"".join(lines)
+        encoding = "utf-8-sig" if start_line == 1 else "utf-8"
+        try:
+            content = raw_content.decode(encoding)
+        except UnicodeDecodeError as exc:
+            raise FileAccessError(
+                f"O trecho do arquivo não é texto UTF-8: {relative_path}"
+            ) from exc
+        return content, start_line + len(lines), has_more
+
     def preview_text_write(
         self,
         relative_path: str | Path,
