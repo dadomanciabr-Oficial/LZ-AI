@@ -12,6 +12,9 @@ license = { text = "Proprietary - personal project" }
 authors = [{ name = "LZ AI contributors" }]
 dependencies = []
 
+[project.optional-dependencies]
+voice = ["sounddevice>=0.4.6"]
+
 [project.scripts]
 lz-ai = "lz_ai.cli:main"
 
