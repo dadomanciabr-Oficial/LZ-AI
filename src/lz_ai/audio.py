@@ -6,6 +6,7 @@ Nenhum áudio é enviado pela rede. Os executáveis e modelos são instalados pe
 from __future__ import annotations
 
 from array import array
+import json
 import math
 import os
 from pathlib import Path
@@ -20,6 +21,60 @@ from lz_ai.voice import AdaptiveVoiceGate
 
 class VoiceAudioError(RuntimeError):
     """Erro de configuração ou dispositivo de áudio local."""
+
+
+def voice_config_path() -> Path:
+    """Retorna o local do arquivo de configuração de voz do usuário."""
+    local_app_data = os.getenv("LOCALAPPDATA")
+    if os.name == "nt" and local_app_data:
+        return Path(local_app_data) / "LZ-AI" / "voice.json"
+    try:
+        home = Path.home()
+    except RuntimeError:
+        home = Path.cwd()
+    return home / ".config" / "lz-ai" / "voice.json"
+
+
+def load_voice_config() -> dict[str, str]:
+    """Lê somente os caminhos locais da configuração; nunca contém chaves ou áudio."""
+    path = voice_config_path()
+    if not path.is_file():
+        return {}
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as exc:
+        raise VoiceAudioError(
+            f"Configuração de voz inválida em {path}. Corrija ou renomeie o arquivo."
+        ) from exc
+    if not isinstance(data, dict) or any(
+        key not in {"LZ_AI_WHISPER_CPP", "LZ_AI_WHISPER_MODEL", "LZ_AI_PIPER", "LZ_AI_PIPER_MODEL"}
+        or not isinstance(value, str)
+        for key, value in data.items()
+    ):
+        raise VoiceAudioError(f"Formato inesperado na configuração de voz: {path}")
+    return data
+
+
+def save_voice_config(settings: dict[str, str]) -> Path:
+    """Grava configuração de caminhos de forma atômica, sem executar os arquivos."""
+    allowed = {
+        "LZ_AI_WHISPER_CPP", "LZ_AI_WHISPER_MODEL",
+        "LZ_AI_PIPER", "LZ_AI_PIPER_MODEL",
+    }
+    if set(settings) != allowed or any(not isinstance(value, str) or not value for value in settings.values()):
+        raise VoiceAudioError("Configuração incompleta ou inválida.")
+    path = voice_config_path()
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        temporary = path.with_suffix(".json.tmp")
+        temporary.write_text(
+            json.dumps(settings, ensure_ascii=False, indent=2) + "\n",
+            encoding="utf-8",
+        )
+        temporary.replace(path)
+    except OSError as exc:
+        raise VoiceAudioError(f"Não foi possível salvar a configuração de voz: {exc}") from exc
+    return path
 
 
 class LocalVoiceIO:
@@ -84,11 +139,13 @@ class LocalVoiceIO:
 
     @classmethod
     def from_env(cls) -> "LocalVoiceIO":
+        configured = load_voice_config()
         required = {
-            "LZ_AI_WHISPER_CPP": os.getenv("LZ_AI_WHISPER_CPP"),
-            "LZ_AI_WHISPER_MODEL": os.getenv("LZ_AI_WHISPER_MODEL"),
-            "LZ_AI_PIPER": os.getenv("LZ_AI_PIPER"),
-            "LZ_AI_PIPER_MODEL": os.getenv("LZ_AI_PIPER_MODEL"),
+            name: os.getenv(name) or configured.get(name)
+            for name in (
+                "LZ_AI_WHISPER_CPP", "LZ_AI_WHISPER_MODEL",
+                "LZ_AI_PIPER", "LZ_AI_PIPER_MODEL",
+            )
         }
         missing = [name for name, value in required.items() if not value]
         if missing:

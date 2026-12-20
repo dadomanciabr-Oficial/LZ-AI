@@ -45,6 +45,10 @@ Configure `LZ_AI_BASE_URL`, `LZ_AI_MODEL` e, para provedores remotos, `LZ_AI_API
 
 O modo agente exige um modelo/provedor com suporte a chamadas de ferramentas. Chamadas remotas podem gerar cobrança; o conteúdo dos arquivos lidos é enviado ao provedor configurado. Não salve chaves de API no repositório.
 
+## Voz local no Windows
+
+O modo de voz opcional usa Whisper.cpp e Piper localmente, sem assinatura ou envio do áudio. Consulte [o guia de instalação da voz no Windows](docs/VOICE_WINDOWS_SETUP.md), execute `lz-ai --voice-setup` para registrar os caminhos dos modelos e binários e depois `lz-ai --voice-doctor` para verificar a configuração. O assistente não baixa nem executa binários automaticamente.
+
 ## Estado atual
 
 O LZ-AI já possui conversa, leitura e edição de projetos com aprovação, além de uma primeira execução controlada de testes Python e consultas Git. Os comandos disponíveis são limitados, executados sem shell e exigem confirmação no terminal.
