@@ -85,6 +85,23 @@ class SandboxPolicyTests(unittest.TestCase):
             self.assertEqual(backend.calls[0][0], ("python", "-m", "unittest"))
             self.assertFalse(backend.calls[0][1].allow_network)
 
+    def test_unexpected_backend_failure_is_normalized_without_fallback(self):
+        with TemporaryDirectory() as folder:
+            class BrokenBackend(FakeBackend):
+                def run(self, command, policy):
+                    self.calls.append((command, policy))
+                    raise OSError("falha interna de teste")
+
+            backend = BrokenBackend()
+            runner = SandboxRunner(
+                folder,
+                backend=backend,
+                confirm_command=lambda command, workspace: True,
+            )
+            with self.assertRaisesRegex(SandboxUnavailableError, "não haverá fallback"):
+                runner.run(["python", "-m", "unittest"])
+            self.assertEqual(len(backend.calls), 1)
+
     def test_backend_output_is_limited_by_utf8_bytes(self):
         with TemporaryDirectory() as folder:
             backend = FakeBackend(
