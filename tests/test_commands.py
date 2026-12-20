@@ -38,7 +38,7 @@ class CommandPolicyTests(unittest.TestCase):
                 self.assertFalse(_allowed(command))
 
     def test_sanitizes_and_truncates_output(self):
-        output, truncated = _safe_output("ok\\x1b[31mred\\x1b[0m", 5)
+        output, truncated = _safe_output("ok\x1b[31mred\x1b[0m", 5)
         self.assertEqual(output, "ok[31")
         self.assertTrue(truncated)
 
