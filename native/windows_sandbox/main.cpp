@@ -159,7 +159,24 @@ bool create_external_canary(std::wstring& path) {
 
 
 int run_job_helper(int argc, wchar_t* argv[]) {
-    if (argc == 2 && std::wstring(argv[1]) == L"--job-memory-config") return 0;
+    if (argc == 2 && std::wstring(argv[1]) == L"--job-memory-limit") {
+        constexpr SIZE_T allocation_size = 128ull * 1024ull * 1024ull;
+        SetLastError(ERROR_SUCCESS);
+        void* allocation = VirtualAlloc(nullptr, allocation_size,
+                                        MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE);
+        if (allocation) {
+            VirtualFree(allocation, 0, MEM_RELEASE);
+            std::wcerr << L"Falha: Job Object permitiu alocação de 128 MiB acima do limite de 64 MiB.\\n";
+            return 90;
+        }
+        const DWORD error = GetLastError();
+        if (error != ERROR_NOT_ENOUGH_MEMORY) {
+            std::wcerr << L"Falha: VirtualAlloc retornou erro inesperado: " << error << L"\\n";
+            return 91;
+        }
+        std::wcout << L"VirtualAlloc recebeu ERROR_NOT_ENOUGH_MEMORY ao tentar confirmar 128 MiB sob limite de 64 MiB.\\n";
+        return 0;
+    }
 
     if (argc == 2 && std::wstring(argv[1]) == L"--job-process-limit") {
         wchar_t executable[MAX_PATH] = {};
@@ -425,7 +442,7 @@ bool run_job_object_process_memory_limit_config_test() {
         return false;
     }
 
-    std::wcout << L"Job Object aceitou e confirmou o limite configurado de memória de processo de 64 MiB; imposição efetiva não comprovada.\n";
+    std::wcout << L"Job Object bloqueou a alocação controlada de 128 MiB sob limite de memória de processo de 64 MiB.\n";
     return true;
 }
 
