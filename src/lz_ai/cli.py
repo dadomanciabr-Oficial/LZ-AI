@@ -16,7 +16,7 @@ from lz_ai import __version__
 from lz_ai.agent import WorkspaceAgent
 from lz_ai.agent_session import AgentSession
 from lz_ai.approval import ForegroundApprovalBroker
-from lz_ai.audio import LocalVoiceIO, VoiceAudioError
+from lz_ai.audio import (LocalVoiceIO, VoiceAudioError, load_voice_config, save_voice_config, voice_config_path)
 from lz_ai.filesystem import WorkspaceFiles
 from lz_ai.model import ModelConfig, ModelError, OpenAICompatibleModel
 from lz_ai.platforms import detect_host, detect_wsl
@@ -59,6 +59,10 @@ def build_parser() -> argparse.ArgumentParser:
         "--voice",
         action="store_true",
         help="Ativa conversa por voz local (requer Whisper.cpp, Piper e extra de áudio).",
+    )
+    parser.add_argument(
+        "--voice-setup", action="store_true",
+        help="Configura caminhos locais do Whisper.cpp e Piper sem baixar nem executar arquivos.",
     )
     parser.add_argument(
         "--voice-doctor",
@@ -128,6 +132,58 @@ def run_diagnostics() -> int:
     return 0
 
 
+def run_voice_setup() -> int:
+    """Configura caminhos locais de voz por prompts; não baixa nem executa binários."""
+    print("Configuração da voz local da LZ-AI")
+    print("Este assistente só registra caminhos. Não baixa nem executa os arquivos informados.")
+    print(f"Arquivo de configuração: {voice_config_path()}")
+    print("Baixe Whisper.cpp e Piper somente de seus projetos oficiais.")
+    print("Guia: docs/VOICE_WINDOWS_SETUP.md")
+    try:
+        existing = load_voice_config()
+        settings: dict[str, str] = {}
+        prompts = (
+            ("LZ_AI_WHISPER_CPP", "Caminho do executável whisper-cli.exe (ou nome no PATH)", "executável"),
+            ("LZ_AI_WHISPER_MODEL", "Caminho do modelo Whisper .bin", "modelo"),
+            ("LZ_AI_PIPER", "Caminho do executável piper.exe (ou nome no PATH)", "executável"),
+            ("LZ_AI_PIPER_MODEL", "Caminho do modelo Piper .onnx", "modelo"),
+        )
+        for name, label, kind in prompts:
+            previous = existing.get(name, "")
+            suffix = f" [Enter mantém: {previous}]" if previous else ""
+            raw = input(f"{label}{suffix}: ").strip().strip('"')
+            value = raw or previous
+            if not value:
+                print(f"Configuração cancelada: falta {name}.")
+                return 1
+            if kind == "executável":
+                value = LocalVoiceIO._resolve_executable(value)
+            else:
+                model_path = Path(value).expanduser()
+                if not model_path.is_file():
+                    print(f"Arquivo não encontrado: {model_path}")
+                    return 1
+                value = str(model_path.resolve())
+            settings[name] = value
+        piper_model = Path(settings["LZ_AI_PIPER_MODEL"])
+        sidecar = Path(str(piper_model) + ".json")
+        if not sidecar.is_file():
+            print(f"Aviso: não encontrei o arquivo de configuração da voz: {sidecar}")
+            print("O Piper normalmente precisa do .onnx.json ao lado do modelo.")
+            answer = input("Salvar mesmo assim? [s/N]: ").strip().casefold()
+            if answer not in {"s", "sim"}:
+                return 1
+        destination = save_voice_config(settings)
+    except (EOFError, KeyboardInterrupt):
+        print("\nConfiguração cancelada.")
+        return 1
+    except VoiceAudioError as exc:
+        print(f"Erro na configuração: {exc}")
+        return 1
+    print(f"Configuração salva em: {destination}")
+    print("Próximo passo: execute lz-ai --voice-doctor para verificar os dispositivos.")
+    return 0
+
 def run_voice_diagnostics() -> int:
     """Verifica a configuração local de voz sem capturar nem transmitir áudio."""
     print("Diagnóstico de voz local")
@@ -140,7 +196,7 @@ def run_voice_diagnostics() -> int:
     }
     healthy = True
     for variable, kind in required.items():
-        value = os.getenv(variable)
+        value = os.getenv(variable) or load_voice_config().get(variable)
         if not value:
             print(f"[FALTA] {variable}: variável não configurada.")
             healthy = False
@@ -538,6 +594,11 @@ def run_chat(
 
 def main() -> int:
     args = build_parser().parse_args()
+    if args.voice_setup:
+        if args.chat or args.agent or args.voice or args.doctor or args.voice_doctor:
+            print("Use --voice-setup separadamente dos modos de conversa e diagnóstico.")
+            return 2
+        return run_voice_setup()
     if args.voice_doctor:
         if args.chat or args.agent or args.voice or args.doctor:
             print("Use --voice-doctor separadamente dos modos de conversa e de --doctor.")
