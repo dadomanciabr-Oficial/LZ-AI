@@ -124,6 +124,7 @@ def run_diagnostics() -> int:
 def run_voice_diagnostics() -> int:
     """Verifica a configuração local de voz sem capturar nem transmitir áudio."""
     print("Diagnóstico de voz local")
+    print("Este comando não grava, reproduz nem envia áudio.")
     required = {
         "LZ_AI_WHISPER_CPP": "executável",
         "LZ_AI_WHISPER_MODEL": "modelo",
