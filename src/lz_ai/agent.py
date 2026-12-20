@@ -29,11 +29,16 @@ TOOLS: list[dict[str, Any]] = [
         "type": "function",
         "function": {
             "name": "read_project_file",
-            "description": "Lê um arquivo de texto UTF-8 do workspace autorizado.",
+            "description": (
+                "Lê um trecho de um arquivo UTF-8 do workspace. Para continuar em arquivos "
+                "grandes, faça outra chamada usando o next_line retornado."
+            ),
             "parameters": {
                 "type": "object",
                 "properties": {
                     "path": {"type": "string", "description": "Caminho relativo do arquivo."},
+                    "start_line": {"type": "integer", "description": "Linha inicial, começando em 1."},
+                    "max_lines": {"type": "integer", "description": "Quantidade de linhas, de 1 a 500."},
                 },
                 "required": ["path"],
                 "additionalProperties": False,
@@ -99,7 +104,25 @@ class WorkspaceAgent:
                 path = arguments.get("path")
                 if not isinstance(path, str) or not path:
                     return "Erro: informe um caminho de arquivo válido."
-                return self.files.read_text(path, max_bytes=200_000)
+                start_line = arguments.get("start_line", 1)
+                max_lines = arguments.get("max_lines", 250)
+                if (
+                    not isinstance(start_line, int) or isinstance(start_line, bool)
+                    or not isinstance(max_lines, int) or isinstance(max_lines, bool)
+                ):
+                    return "Erro: start_line e max_lines precisam ser números inteiros."
+                text, next_line, has_more = self.files.read_text_lines(
+                    path, start_line=start_line, max_lines=max_lines
+                )
+                return json.dumps(
+                    {
+                        "start_line": start_line,
+                        "next_line": next_line,
+                        "has_more": has_more,
+                        "content": text,
+                    },
+                    ensure_ascii=False,
+                )
 
             if name == "edit_project_file":
                 path = arguments.get("path")
