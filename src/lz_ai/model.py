@@ -38,6 +38,7 @@ def is_local_endpoint(base_url: str) -> bool:
         return (
             parsed.scheme == "http"
             and parsed.hostname in {"localhost", "127.0.0.1", "::1"}
+            and parsed.path in {"", "/", "/v1"}
             and parsed.username is None
             and parsed.password is None
             and not parsed.query
@@ -68,12 +69,15 @@ def load_model_preferences() -> dict[str, str]:
 def save_model_preferences(base_url: str, model: str) -> Path:
     if not is_local_endpoint(base_url) or not isinstance(model, str) or not model.strip():
         raise ModelError("Informe um endereço local e um nome de modelo válido.")
+    normalized_url = base_url.rstrip("/")
+    if urlsplit(normalized_url).path in {"", "/"}:
+        normalized_url += "/v1"
     path = model_config_path()
     try:
         path.parent.mkdir(parents=True, exist_ok=True)
         temporary = path.with_suffix(".json.tmp")
         temporary.write_text(
-            json.dumps({"base_url": base_url.rstrip("/"), "model": model.strip()}, indent=2)
+            json.dumps({"base_url": normalized_url, "model": model.strip()}, indent=2)
             + "\n",
             encoding="utf-8",
         )
