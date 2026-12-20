@@ -129,6 +129,7 @@ def run_voice_agent_session(
                 except queue.Empty:
                     break
                 pending[request.request_id] = request
+                audio.speak("Preciso da sua autorização no terminal para continuar.")
                 print("\n" + "=" * 72)
                 print("AUTORIZAÇÃO NECESSÁRIA — nenhuma alteração foi aplicada ainda.")
                 print(f"ID: {request.request_id}")
@@ -145,6 +146,7 @@ def run_voice_agent_session(
                     break
                 if event.kind == TaskEventKind.STARTED:
                     print(f"\n[Trabalhando] tarefa {event.task_id[:8]}")
+                    audio.speak("Estou analisando sua solicitação.")
                 elif event.kind == TaskEventKind.SUCCEEDED:
                     answer = str(event.result or "")
                     print(f"\nLZ AI: {_safe_text(answer)}")
