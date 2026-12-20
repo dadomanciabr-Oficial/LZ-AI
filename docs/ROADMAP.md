@@ -11,7 +11,8 @@
 - [x] Implementar adaptador inicial para API compatível com OpenAI Chat Completions.
 - [x] Configurar credenciais por variáveis de ambiente, sem commit de segredos.
 - [x] Implementar conversa de texto com histórico durante a sessão.
-- [ ] Adicionar ferramenta de leitura de arquivos com limites e logs.
+- [x] Criar ferramentas de listar e ler arquivos com limites, somente no workspace.
+- [x] Implementar ciclo inicial de chamadas de ferramentas.
 - [ ] Criar ferramenta de edição com diff e confirmação.
 - [ ] Adicionar streaming e persistência opcional de conversas.
 

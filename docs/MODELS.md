@@ -1,6 +1,6 @@
 # Configuração de modelos
 
-A primeira integração usa o formato **OpenAI Chat Completions**, sem dependências Python adicionais. O provedor pode ser remoto ou local, desde que implemente `POST /v1/chat/completions`.
+A LZ AI usa APIs compatíveis com **OpenAI Chat Completions**. Para o modo agente, o provedor/modelo também precisa oferecer suporte a chamadas de ferramentas (function calling).
 
 ## Variáveis de ambiente
 
@@ -16,7 +16,7 @@ Nunca coloque chaves em arquivos versionados, prints ou mensagens. Configure-as 
 $env:LZ_AI_BASE_URL = "https://api.openai.com/v1"
 $env:LZ_AI_MODEL = "SEU_MODELO"
 $env:LZ_AI_API_KEY = "SUA_CHAVE"
-lz-ai --chat
+lz-ai --agent
 ```
 
 Substitua o modelo pelo identificador disponível na sua conta. Chamadas remotas podem gerar cobrança e estão sujeitas aos limites do provedor.
@@ -24,21 +24,28 @@ Substitua o modelo pelo identificador disponível na sua conta. Chamadas remotas
 ## Exemplo: Ollama local
 
 1. Instale e inicie o Ollama.
-2. Baixe um modelo compatível com chat.
+2. Baixe um modelo que ofereça suporte a chamadas de ferramentas na API compatível.
 3. Configure:
 
 ```powershell
 $env:LZ_AI_BASE_URL = "http://localhost:11434/v1"
 $env:LZ_AI_MODEL = "NOME_DO_MODELO_INSTALADO"
-lz-ai --chat
+lz-ai --agent
 ```
 
-O suporte depende da compatibilidade do modelo e da API OpenAI do Ollama.
+A compatibilidade com chamadas de ferramentas varia conforme a versão do Ollama e o modelo escolhido. Se não funcionar, teste primeiro `lz-ai --chat`.
 
-## Limitações desta etapa
+## Ferramentas disponíveis no modo agente
 
-- É uma conversa de texto, sem ferramentas, visão, anexos ou controle do computador.
+- `list_project_files`: lista até 100 arquivos, sem incluir itens ocultos por padrão.
+- `read_project_file`: lê arquivos de texto UTF-8 com limite de 200 KB por chamada.
+- Caminhos são limitados ao workspace informado em `--workspace`.
+- Arquivos ocultos e nomes comuns de credenciais/chaves privadas são bloqueados.
+- O agente não possui ferramenta de escrita, terminal, rede ou controle de mouse/teclado.
+
+## Privacidade e limites
+
 - O histórico fica apenas na memória durante a sessão.
-- Não há streaming ainda.
-- O conteúdo enviado a um provedor remoto sai do computador e fica sujeito às políticas e retenção desse provedor.
-- Para arquivos e tarefas de desenvolvimento, serão adicionadas permissões e confirmações em etapas posteriores.
+- O conteúdo de arquivos lidos é enviado ao provedor configurado para que o modelo possa analisá-lo. Com provedor remoto, esses dados saem do computador e ficam sujeitos às políticas e retenção desse provedor.
+- Arquivos binários, caminhos fora do workspace e arquivos acima do limite são rejeitados.
+- O modo agente é somente leitura. Edição e execução de comandos serão implementadas separadamente, com confirmação explícita.
