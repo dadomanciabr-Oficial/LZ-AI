@@ -5,14 +5,16 @@ from __future__ import annotations
 import argparse
 import os
 import queue
-import threading
-from pathlib import Path
 import shutil
+import threading
+import uuid
+from pathlib import Path
 import unicodedata
 from typing import Any
 
 from lz_ai import __version__
 from lz_ai.agent import WorkspaceAgent
+from lz_ai.agent_session import AgentSession
 from lz_ai.approval import ForegroundApprovalBroker
 from lz_ai.audio import LocalVoiceIO, VoiceAudioError
 from lz_ai.filesystem import WorkspaceFiles
@@ -23,6 +25,7 @@ from lz_ai.voice import (
     VoiceState, VoiceStateMachine, split_speech_chunks,
     take_ready_speech_chunks,
 )
+from lz_ai.task_queue import TaskEventKind
 from lz_ai.workspace import Workspace
 
 
@@ -276,6 +279,124 @@ def run_agent_with_foreground_approval(
     return value
 
 
+
+def _parse_approval_command(prompt: str) -> tuple[str, str] | None:
+    """Reconhece comandos explícitos de aprovação com o ID completo."""
+    parts = prompt.strip().split()
+    if len(parts) != 2 or parts[0].casefold() not in {"/aprovar", "/negar"}:
+        return None
+    return ("approve" if parts[0].casefold() == "/aprovar" else "deny", parts[1])
+
+
+def _read_terminal_lines(incoming: queue.Queue[str | None]) -> None:
+    """Único leitor de stdin; a coordenação nunca disputa input() com o agente."""
+    while True:
+        try:
+            line = input("\nVocê: ")
+        except (EOFError, KeyboardInterrupt):
+            incoming.put(None)
+            return
+        incoming.put(line)
+
+
+def run_interactive_agent_session(
+    agent: WorkspaceAgent,
+    initial_messages: list[dict[str, Any]],
+    broker: ForegroundApprovalBroker,
+    *,
+    max_pending: int = 3,
+) -> int:
+    """Aceita mensagens durante o trabalho, preservando execução serial e aprovações."""
+    session = AgentSession(agent, initial_messages, max_pending=max_pending)
+    incoming: queue.Queue[str | None] = queue.Queue(maxsize=8)
+    pending_approvals: dict[str, Any] = {}
+    reader = threading.Thread(
+        target=_read_terminal_lines, args=(incoming,),
+        name="lz-ai-terminal-input", daemon=True,
+    )
+    reader.start()
+    print("Você pode enviar novas mensagens enquanto trabalho.")
+    print("Aprovações: /aprovar ID ou /negar ID. Digite /sair para encerrar.")
+    try:
+        stopping = False
+        while not stopping:
+            while True:
+                try:
+                    request = broker.next_request(timeout=0)
+                except queue.Empty:
+                    break
+                pending_approvals[request.request_id] = request
+                print("\n" + "=" * 72)
+                print("AUTORIZAÇÃO NECESSÁRIA — nenhuma alteração foi aplicada ainda.")
+                print(f"ID: {request.request_id}")
+                print(f"Tipo: {_safe_terminal_text(request.kind)}")
+                print(f"Resumo: {_safe_terminal_text(request.summary)}")
+                print("-" * 72)
+                print(_safe_terminal_text(request.details))
+                print("-" * 72)
+                print(f"Digite /aprovar {request.request_id} ou /negar {request.request_id}")
+
+            while True:
+                try:
+                    event = session.get_event(timeout=0)
+                except queue.Empty:
+                    break
+                if event.kind == TaskEventKind.STARTED:
+                    print(f"\n[Trabalhando] tarefa {event.task_id[:8]}")
+                elif event.kind == TaskEventKind.SUCCEEDED:
+                    print(f"\nLZ AI: {_safe_terminal_text(str(event.result))}")
+                elif event.kind == TaskEventKind.FAILED:
+                    print(f"\n[Erro na tarefa {event.task_id[:8]}] {_safe_terminal_text(event.error or 'erro desconhecido')}")
+                elif event.kind == TaskEventKind.CANCELLED:
+                    print(f"\n[Tarefa {event.task_id[:8]} cancelada]")
+
+            try:
+                prompt = incoming.get(timeout=0.05)
+            except queue.Empty:
+                continue
+            if prompt is None:
+                stopping = True
+                continue
+            prompt = prompt.strip()
+            if not prompt:
+                continue
+            if prompt.casefold() in {"/sair", "/exit", "/quit"}:
+                stopping = True
+                continue
+
+            approval = _parse_approval_command(prompt)
+            if approval is not None:
+                action, request_id = approval
+                if request_id not in pending_approvals:
+                    print("ID de aprovação desconhecido ou já resolvido; nenhuma ação foi autorizada.")
+                    continue
+                resolved = broker.resolve(request_id, action == "approve")
+                pending_approvals.pop(request_id, None)
+                if resolved:
+                    print("Autorização aprovada." if action == "approve" else "Autorização negada.")
+                else:
+                    print("O pedido já não está pendente; nenhuma ação foi autorizada.")
+                continue
+
+            task_id = uuid.uuid4().hex
+            try:
+                accepted = session.submit_message(task_id, prompt)
+            except (ValueError, RuntimeError) as exc:
+                print(f"Não foi possível enfileirar a mensagem: {_safe_terminal_text(str(exc))}")
+                continue
+            if accepted:
+                print(f"[Mensagem recebida — fila {task_id[:8]}]")
+            else:
+                print("Fila cheia: aguarde uma tarefa terminar antes de enviar outra.")
+    except KeyboardInterrupt:
+        print("\nEncerrando a sessão...")
+    finally:
+        broker.close()
+        session.close(wait=True, cancel_pending=True)
+    return 0
+
+
+
 def run_chat(
     workspace: Path, *, agent_mode: bool = False, voice_mode: bool = False
 ) -> int:
@@ -385,6 +506,9 @@ def run_chat(
                 if isinstance(exc, VoiceAudioError):
                     return 2
         # O loop de voz só termina por comando explícito ou interrupção.
+    if agent is not None and approval_broker is not None:
+        return run_interactive_agent_session(agent, messages, approval_broker)
+
     print("Digite /sair para sair.")
     while True:
         try:
@@ -399,12 +523,8 @@ def run_chat(
             continue
         messages.append({"role": "user", "content": prompt})
         try:
-            answer = (
-                run_agent_with_foreground_approval(agent, messages, approval_broker)
-                if agent and approval_broker is not None
-                else agent.run(messages) if agent else model.reply(messages)
-            )
-        except (ModelError, RuntimeError) as exc:
+            answer = model.reply(messages)
+        except ModelError as exc:
             messages.pop()
             print(f"Erro na conexão: {exc}")
             continue

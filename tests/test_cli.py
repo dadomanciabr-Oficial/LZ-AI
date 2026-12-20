@@ -9,7 +9,27 @@ from lz_ai.approval import ForegroundApprovalBroker
 from lz_ai.cli import (
     build_parser, confirm_command, confirm_file_edit,
     run_agent_with_foreground_approval, run_diagnostics, run_voice_diagnostics,
+    _parse_approval_command,
 )
+
+
+
+class ApprovalCommandParsingTests(unittest.TestCase):
+    def test_requires_explicit_command_and_full_request_id(self):
+        self.assertEqual(
+            _parse_approval_command("/aprovar abc123"),
+            ("approve", "abc123"),
+        )
+        self.assertEqual(
+            _parse_approval_command("/negar abc123"),
+            ("deny", "abc123"),
+        )
+
+    def test_normal_messages_are_not_approval_commands(self):
+        for prompt in ("sim", "s", "aprovar abc123", "/aprovar", "/aprovar abc 123"):
+            with self.subTest(prompt=prompt):
+                self.assertIsNone(_parse_approval_command(prompt))
+
 
 
 class ConfirmFileEditTests(unittest.TestCase):
