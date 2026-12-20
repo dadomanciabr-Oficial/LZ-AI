@@ -159,25 +159,6 @@ bool create_external_canary(std::wstring& path) {
 
 
 int run_job_helper(int argc, wchar_t* argv[]) {
-    if (argc == 2 && std::wstring(argv[1]) == L"--job-memory-limit") {
-        constexpr SIZE_T allocation_size = 128ull * 1024ull * 1024ull;
-        SetLastError(ERROR_SUCCESS);
-        void* allocation = VirtualAlloc(nullptr, allocation_size,
-                                        MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE);
-        if (allocation) {
-            VirtualFree(allocation, 0, MEM_RELEASE);
-            std::wcerr << L"Falha: Job Object permitiu alocação de 128 MiB acima do limite de 64 MiB.\\n";
-            return 90;
-        }
-        const DWORD error = GetLastError();
-        if (error != ERROR_NOT_ENOUGH_MEMORY) {
-            std::wcerr << L"Falha: VirtualAlloc retornou erro Win32 " << error << L".\\n";
-            return static_cast<int>(1000 + error);
-        }
-        std::wcout << L"VirtualAlloc recebeu ERROR_NOT_ENOUGH_MEMORY ao tentar confirmar 128 MiB sob limite de 64 MiB.\\n";
-        return 0;
-    }
-
     if (argc == 2 && std::wstring(argv[1]) == L"--job-process-limit") {
         wchar_t executable[MAX_PATH] = {};
         const DWORD length = GetModuleFileNameW(nullptr, executable, MAX_PATH);

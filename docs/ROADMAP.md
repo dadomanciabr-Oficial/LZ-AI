@@ -64,7 +64,8 @@
 - [x] Provar em CI Windows que a variável-canário `LZAI_TEST_SECRET` do processo pai não é transmitida ao processo filho pelo ambiente filtrado; `LOCALAPPDATA` permanece na allowlist mínima usada pelo launcher.
 - [x] Provar em CI Windows que o processo AppContainer recebe o workspace autorizado como diretório de trabalho, sem herdar o diretório atual arbitrário do processo pai.
 - [x] Testar em CI Windows um caso controlado de Job Object encerrando um processo auxiliar e seu descendente; isso não prova controle completo de árvores arbitrárias.
-- [x] Testar em CI Windows `ActiveProcessLimit = 1` e confirmar que uma tentativa de criar processo adicional falha com `ERROR_NOT_ENOUGH_QUOTA`.\n- [x] Validar em CI Windows que o Job Object aceita e reporta um limite de memória de processo de 64 MiB.
+- [x] Testar em CI Windows `ActiveProcessLimit = 1` e confirmar que uma tentativa de criar processo adicional falha com `ERROR_NOT_ENOUGH_QUOTA`.
+- [x] Validar em CI Windows que o Job Object aceita e reporta um limite de memória de processo de 64 MiB.
 - [ ] Comprovar em CI/VM Windows que o limite de memória é efetivamente imposto a alocações do processo.
 - [ ] Implementar e testar isolamento real de processos no Windows 11; sem confundir diretório de trabalho com isolamento.
 - [ ] Projetar integração WSL2 separada, sem tratar o WSL como sandbox automaticamente.
