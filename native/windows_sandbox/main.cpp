@@ -515,7 +515,7 @@ int wmain(int argc, wchar_t* argv[]) {
 
     const BOOL created = CreateProcessW(
         executable.c_str(), command_line.data(), nullptr, nullptr, FALSE,
-        CREATE_SUSPENDED | EXTENDED_STARTUPINFO_PRESENT,
+        CREATE_SUSPENDED | EXTENDED_STARTUPINFO_PRESENT | CREATE_UNICODE_ENVIRONMENT,
         sanitized_environment.data(), nullptr, &startup.StartupInfo, &process_info
     );
     DeleteProcThreadAttributeList(attributes);
