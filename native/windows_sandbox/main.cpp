@@ -379,7 +379,7 @@ bool run_job_object_process_memory_limit_config_test() {
         return false;
     }
 
-    std::wstring command_line = L"\"" + std::wstring(executable) + L"\" --job-memory-config";
+    std::wstring command_line = L"\"" + std::wstring(executable) + L"\" --job-memory-limit";
     STARTUPINFOW startup{};
     startup.cb = sizeof(startup);
     PROCESS_INFORMATION info{};
