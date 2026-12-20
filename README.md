@@ -20,7 +20,7 @@ Requisitos: Python 3.11 ou superior.
 
 ```powershell
 py -3.11 -m venv .venv
-.\\.venv\\Scripts\\Activate.ps1
+.\.venv\Scripts\Activate.ps1
 python -m pip install --upgrade pip
 pip install -e .
 lz-ai --help
@@ -28,21 +28,18 @@ lz-ai --help
 
 No Linux/macOS, crie e ative o ambiente virtual com `python3 -m venv .venv` e o comando de ativação apropriado ao shell.
 
-## Conectar um modelo
+## Modos de uso
 
-A versão atual aceita provedores que implementam OpenAI Chat Completions. Configure `LZ_AI_BASE_URL`, `LZ_AI_MODEL` e, para provedores remotos, `LZ_AI_API_KEY`. Veja [docs/MODELS.md](docs/MODELS.md).
+Configure `LZ_AI_BASE_URL`, `LZ_AI_MODEL` e, para provedores remotos, `LZ_AI_API_KEY`. Veja [docs/MODELS.md](docs/MODELS.md).
 
-Depois execute:
+- `lz-ai --chat`: conversa sem acessar arquivos.
+- `lz-ai --agent --workspace "C:\\caminho\\do\\projeto"`: modo agente que pode listar e ler arquivos apenas dentro da pasta autorizada.
 
-```powershell
-lz-ai --chat
-```
-
-Não salve chaves de API no repositório. Chamadas remotas podem gerar cobrança e estão sujeitas aos limites do provedor. O endpoint local do Ollama pode ser usado sem chave de API.
+O modo agente exige um modelo/provedor com suporte a chamadas de ferramentas. Chamadas remotas podem gerar cobrança; o conteúdo dos arquivos lidos é enviado ao provedor configurado. Não salve chaves de API no repositório.
 
 ## Estado atual
 
-A LZ AI já possui uma CLI conversacional inicial. Ainda não há execução autônoma de comandos, edição de arquivos pelo modelo, controle de mouse/teclado, visão ou anexos. Esses recursos serão adicionados em etapas, com permissões explícitas e testes.
+A LZ AI já possui conversa e um agente experimental de leitura. Ele não edita arquivos, executa comandos, controla mouse/teclado ou navega na rede. Esses recursos serão adicionados em etapas, com permissões explícitas e testes.
 
 ## Licenças e referências
 
