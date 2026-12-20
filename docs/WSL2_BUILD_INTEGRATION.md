@@ -22,7 +22,8 @@ Esta integração não transforma o WSL2 em sandbox. Processos executados numa d
 - Localizar `wsl.exe` no host Windows; nunca invocar `cmd.exe`, PowerShell ou `/bin/sh -c` como intermediário.
 - Usar `subprocess.run`/Popen com lista de argumentos, `shell=False`, stdin controlado, timeout e captura limitada.
 - Invocar `wsl.exe --distribution <nome-validado> --user <usuário-configurado> --cd <diretório-linux-validado> --exec <binário-absoluto> <argumentos...>`.
-- O binário e seus argumentos vêm de uma receita interna versionada, não de texto livre produzido pelo modelo. - Não aceitar executável, opção, argumento, caminho Linux ou usuário arbitrário vindo diretamente do modelo.
+- O binário e seus argumentos vêm de uma receita interna versionada, não de texto livre produzido pelo modelo.
+- Não aceitar executável, opção, argumento, caminho Linux ou usuário arbitrário vindo diretamente do modelo.
 - O nome da distribuição deve ser comparado por igualdade exata com o inventário WSL2 consultado imediatamente antes da operação; não interpolar nomes em comandos de shell.
 - A aprovação deve mostrar distribuição, perfil, arquivos incluídos/excluídos, diretório de staging e destino dos artefatos.
 - Não usar `wsl --install`, `--update`, `--unregister`, `--terminate` ou comandos equivalentes no fluxo automático.
