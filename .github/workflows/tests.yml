@@ -51,3 +51,14 @@ jobs:
           python -m pip install -e .
       - name: Executar testes
         run: python -m unittest discover -s tests -v
+
+  native-windows-probe:
+    name: Native AppContainer probe / MSVC
+    runs-on: windows-latest
+    steps:
+      - name: Baixar o código
+        uses: actions/checkout@v4
+      - name: Configurar CMake
+        run: cmake -S native/windows_sandbox -B build/windows-sandbox -A x64
+      - name: Compilar protótipo nativo
+        run: cmake --build build/windows-sandbox --config Release
