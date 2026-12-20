@@ -213,13 +213,48 @@ int wmain(int argc, wchar_t* argv[]) {
             return 62;
         }
         target.sin_port = htons(static_cast<u_short>(requested_port));
+        u_long nonblocking = 1;
+        if (ioctlsocket(probe, FIONBIO, &nonblocking) == SOCKET_ERROR) {
+            const int socket_error = WSAGetLastError();
+            closesocket(probe);
+            WSACleanup();
+            std::wcerr << L"ioctlsocket falhou. Código Winsock: " << socket_error << L"\n";
+            return 63;
+        }
         const int connect_result = connect(
             probe, reinterpret_cast<const sockaddr*>(&target), sizeof(target)
         );
-        const int connect_error = connect_result == SOCKET_ERROR ? WSAGetLastError() : 0;
+        int connect_error = connect_result == SOCKET_ERROR ? WSAGetLastError() : 0;
+        if (connect_result == SOCKET_ERROR && connect_error == WSAEWOULDBLOCK) {
+            fd_set writable;
+            FD_ZERO(&writable);
+            FD_SET(probe, &writable);
+            timeval wait_limit{};
+            wait_limit.tv_sec = 2;
+            const int select_result = select(0, nullptr, &writable, nullptr, &wait_limit);
+            if (select_result == 0) {
+                closesocket(probe);
+                WSACleanup();
+                std::wcerr << L"Timeout na tentativa TCP; bloqueio não comprovado.\n";
+                return 72;
+            }
+            if (select_result == SOCKET_ERROR) {
+                connect_error = WSAGetLastError();
+            } else {
+                int socket_error = 0;
+                int socket_error_size = sizeof(socket_error);
+                if (getsockopt(probe, SOL_SOCKET, SO_ERROR,
+                               reinterpret_cast<char*>(&socket_error),
+                               &socket_error_size) == SOCKET_ERROR) {
+                    connect_error = WSAGetLastError();
+                } else {
+                    connect_error = socket_error;
+                }
+            }
+        }
         closesocket(probe);
         WSACleanup();
-        if (connect_result == 0) {
+        if (connect_result == 0 || connect_error == 0) {
             std::wcerr << L"FALHA: AppContainer conseguiu conectar ao loopback.\n";
             return 70;
         }
@@ -492,7 +527,7 @@ int wmain(int argc, wchar_t* argv[]) {
     }
     process_in_job = true;
 
-    std::wcout << L"Token AppContainer confirmado; testes de leitura, escrita e exclusão iniciados.\n";
+    std::wcout << L"Token AppContainer confirmado; testes de arquivos e rede iniciados.\n";
     if (ResumeThread(thread.get()) == static_cast<DWORD>(-1)) {
         print_error(L"ResumeThread");
         stop_process_and_cleanup(1);
