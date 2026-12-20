@@ -1,34 +1,39 @@
 # Protótipo nativo AppContainer (Windows)
 
-Este diretório contém uma **prova técnica isolada**, ainda não integrada ao agente Python.
+Este diretório contém uma **prova técnica de segurança em CI**, ainda não integrada ao agente Python e ainda não aprovada como sandbox de produção.
 
 ## O que o programa verifica
 
 - Cria um perfil AppContainer temporário sem capacidades adicionais.
-- Inicia `whoami.exe` suspenso com `PROC_THREAD_ATTRIBUTE_SECURITY_CAPABILITIES`.
-- Consulta o token do processo e exige `TokenIsAppContainer = 1`.
-- Associa o processo suspenso a um Job Object antes de retomá-lo.
-- Configura encerramento ao fechar o Job Object, limite de 16 processos ativos e limite de memória por processo.
-- Aplica timeout ao processo de prova.
+- Cria um workspace temporário e concede ao SID do AppContainer acesso explícito por ACL.
+- Confirma que o processo restrito consegue criar, escrever, ler e excluir um arquivo dentro do workspace autorizado.
+- Confirma que leitura, escrita e exclusão de três arquivos-canário externos falham com o código exato `ERROR_ACCESS_DENIED`.
+- Confirma que uma tentativa de leitura em outro diretório temporário não autorizado também falha com `ERROR_ACCESS_DENIED`.
+- Cria um listener TCP IPv4 em loopback e valida que ele aceita uma conexão de pré-teste do processo pai; depois confirma que não recebe conexão do processo AppContainer sem capabilities de rede.
+- Cria uma variável-canário `LZAI_TEST_SECRET` no processo pai e constrói um bloco de ambiente Unicode filtrado para o filho. O processo filho confirma que essa variável não foi transmitida.
+- Mantém `LOCALAPPDATA` na allowlist do ambiente mínimo usado para iniciar o AppContainer.
+- Confirma `TokenIsAppContainer = 1`, associa o processo suspenso a um Job Object e aplica limites configurados de processos ativos e memória por processo, além de timeout para a prova.
 
-## O que isto NÃO comprova
+## Limites importantes
 
-Este protótipo **não é uma sandbox pronta e não deve ser usado para executar projetos**.
+Este protótipo **não é uma sandbox pronta e não deve ser usado para executar projetos ou código arbitrário**.
 
-Em particular, ainda não:
-- concede acesso restrito a um workspace de projeto;
-- valida bloqueio de leitura/escrita de arquivos-canário fora do workspace;
-- executa testes de rede local/externa;
-- comprova que processos descendentes não escapam em todos os cenários;
-- aplica limites completos de CPU, disco e saída;
-- usa um runtime Python dedicado;
-- integra-se ao `CommandRunner` ou ao agente.
+Os testes demonstram somente os casos específicos listados acima em um runner Windows descartável do GitHub Actions. Eles não comprovam:
+- bloqueio de todos os destinos, protocolos de rede, DNS ou IPC;
+- proteção contra credenciais obtidas por outros meios ou acesso indireto ao perfil do usuário;
+- isolamento completo do runtime Python e de todas as bibliotecas necessárias;
+- controle completo de processos descendentes em todos os cenários;
+- limites completos de CPU, disco e saída;
+- segurança do compartilhamento de qualquer pasta arbitrária escolhida pelo usuário;
+- integração com o agente Python ou com o executor de comandos.
 
-A compilação no GitHub Actions valida apenas que o código nativo compila com o SDK do Windows. **Não substitui os testes adversariais em uma VM descartável com Windows 11.**
+A prova de ambiente cobre somente a variável-canário que o launcher explicitamente verificou. Não deve ser interpretada como remoção universal de segredos.
+
+A compilação e os testes em CI **não substituem testes adversariais em uma VM descartável com Windows 11**. Não contorne falhas ampliando permissões sem justificativa ou usando subprocesso comum como fallback.
 
 ## Compilar no Windows
 
-Requisitos: Visual Studio 2022 Build Tools ou Visual Studio com workload de C++, e CMake.
+Requisitos: Visual Studio Build Tools com workload de C++, Windows SDK e CMake.
 
 ```powershell
 cmake -S native/windows_sandbox -B build/windows-sandbox -A x64
@@ -41,8 +46,6 @@ Executar a prova:
 .\build\windows-sandbox\Release\lz-ai-appcontainer-probe.exe
 ```
 
-A execução pode ser recusada por políticas do ambiente ou por limitações do runner. Isso deve ser investigado, nunca contornado com fallback para subprocesso comum.
-
 ## Próxima validação
 
-Antes de qualquer integração: executar em VM Windows 11 descartável e adicionar testes verificáveis para ACLs do workspace, arquivos-canário, rede, processos filhos, timeout e recursos. Só depois projetar a concessão mínima de acesso ao runtime e ao workspace.
+Antes de qualquer integração: ampliar os testes em VM Windows 11 descartável para credenciais, rede externa, processos descendentes, timeout e recursos; validar o acesso mínimo ao runtime; e integrar o backend somente quando todas as restrições exigidas puderem ser aplicadas. O backend Python deve continuar falhando fechado até lá.
