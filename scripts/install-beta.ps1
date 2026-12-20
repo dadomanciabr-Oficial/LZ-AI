@@ -45,6 +45,23 @@ $cliLauncher = Join-Path $InstallDir "LZ-AI-CLI.cmd"
 Set-Content -Path $cliLauncher -Encoding ASCII -Value '@echo off
 "%~dp0.venv\Scripts\lz-ai.exe" %*'
 
+$pythonw = Join-Path $venv "Scripts\pythonw.exe"
+$vbsLauncher = Join-Path $InstallDir "LZ-AI.vbs"
+Set-Content -Path $vbsLauncher -Encoding ASCII -Value 'Set shell = CreateObject("WScript.Shell")
+Set fso = CreateObject("Scripting.FileSystemObject")
+base = fso.GetParentFolderName(WScript.ScriptFullName)
+shell.CurrentDirectory = base
+shell.Run """" & base & "\.venv\Scripts\pythonw.exe"" -m lz_ai.gui", 0, False'
+
+$startMenu = Join-Path $env:APPDATA "Microsoft\Windows\Start Menu\Programs"
+New-Item -ItemType Directory -Force -Path $startMenu | Out-Null
+$shortcut = (New-Object -ComObject WScript.Shell).CreateShortcut((Join-Path $startMenu "LZ-AI.lnk"))
+$shortcut.TargetPath = Join-Path $env:WINDIR "System32\wscript.exe"
+$shortcut.Arguments = "`"$vbsLauncher`""
+$shortcut.WorkingDirectory = $InstallDir
+$shortcut.Description = "Assistente inteligente LZ-AI"
+$shortcut.Save()
+
 $cli = Join-Path $venv "Scripts\lz-ai.exe"
 & $cli --version
 if ($LASTEXITCODE -ne 0) { throw "A verificacao de versao falhou." }
@@ -53,6 +70,6 @@ if ($LASTEXITCODE -ne 0) { throw "A verificacao de ajuda falhou." }
 
 Write-Host ""
 Write-Host "Instalacao concluida!" -ForegroundColor Green
-Write-Host "Aplicativo grafico: $launcher"
+Write-Host "Aplicativo grafico: o atalho LZ-AI foi criado no menu Iniciar."
 Write-Host "Ferramentas de terminal: $cliLauncher"
 Write-Host "Na primeira abertura, configure um modelo local em Configuracoes."
