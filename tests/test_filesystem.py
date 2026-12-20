@@ -137,6 +137,33 @@ class WorkspaceFilesTests(unittest.TestCase):
             with self.assertRaises(FileAccessError):
                 files.read_text("production.env")
 
+    def test_reads_large_text_in_sequential_line_chunks(self) -> None:
+        with TemporaryDirectory() as folder:
+            Path(folder, "large.txt").write_text(
+                "linha 1\\nlinha 2\\nlinha 3\\nlinha 4\\n",
+                encoding="utf-8",
+            )
+            files = WorkspaceFiles(Workspace(folder))
+            first, next_line, has_more = files.read_text_lines(
+                "large.txt", start_line=1, max_lines=2
+            )
+            self.assertEqual(first, "linha 1\\nlinha 2\\n")
+            self.assertEqual(next_line, 3)
+            self.assertTrue(has_more)
+            second, next_line, has_more = files.read_text_lines(
+                "large.txt", start_line=next_line, max_lines=2
+            )
+            self.assertEqual(second, "linha 3\\nlinha 4\\n")
+            self.assertEqual(next_line, 5)
+            self.assertFalse(has_more)
+
+    def test_rejects_single_line_larger_than_chunk_limit(self) -> None:
+        with TemporaryDirectory() as folder:
+            Path(folder, "huge-line.txt").write_text("x" * 20, encoding="utf-8")
+            files = WorkspaceFiles(Workspace(folder))
+            with self.assertRaises(FileAccessError):
+                files.read_text_lines("huge-line.txt", max_bytes=10)
+
 
 if __name__ == "__main__":
     unittest.main()
