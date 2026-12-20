@@ -10,7 +10,7 @@ import os
 from dataclasses import dataclass
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
-from typing import Any
+from typing import Any, Iterator
 
 
 class ModelError(RuntimeError):
@@ -90,6 +90,61 @@ class OpenAICompatibleModel:
         if not isinstance(message, dict):
             raise ModelError("O provedor retornou uma mensagem inválida.")
         return message
+
+    def stream_reply(self, messages: list[dict[str, Any]]) -> Iterator[str]:
+        """Produz fragmentos de texto conforme chegam do endpoint SSE.
+
+        O chamador pode interromper a iteração para cancelar a leitura da resposta.
+        O método não armazena áudio nem envia dados além das mensagens fornecidas.
+        """
+        payload = {
+            "model": self.config.model,
+            "messages": messages,
+            "stream": True,
+        }
+        headers = {"Content-Type": "application/json"}
+        if self.config.api_key:
+            headers["Authorization"] = f"Bearer {self.config.api_key}"
+
+        request = Request(
+            f"{self.config.base_url}/chat/completions",
+            data=json.dumps(payload).encode("utf-8"),
+            headers=headers,
+            method="POST",
+        )
+        try:
+            with urlopen(request, timeout=self.config.timeout_seconds) as response:
+                while True:
+                    raw_line = response.readline()
+                    if not raw_line:
+                        break
+                    line = raw_line.decode("utf-8", errors="replace").strip()
+                    if not line or line.startswith(":") or not line.startswith("data:"):
+                        continue
+                    data = line[5:].strip()
+                    if data == "[DONE]":
+                        return
+                    try:
+                        event = json.loads(data)
+                    except json.JSONDecodeError as exc:
+                        raise ModelError("O provedor enviou um evento de streaming inválido.") from exc
+                    try:
+                        delta = event["choices"][0].get("delta", {})
+                    except (KeyError, IndexError, TypeError) as exc:
+                        raise ModelError("O provedor enviou um evento de streaming inesperado.") from exc
+                    if not isinstance(delta, dict):
+                        raise ModelError("O provedor enviou um fragmento inválido.")
+                    content = delta.get("content")
+                    if content is not None:
+                        if not isinstance(content, str):
+                            raise ModelError("O provedor enviou conteúdo de texto inválido.")
+                        if content:
+                            yield content
+        except HTTPError as exc:
+            detail = exc.read(2000).decode("utf-8", errors="replace")
+            raise ModelError(f"Provedor respondeu HTTP {exc.code}: {detail}") from exc
+        except (URLError, TimeoutError, OSError) as exc:
+            raise ModelError(f"Não foi possível conectar ao provedor: {exc}") from exc
 
     def reply(self, messages: list[dict[str, Any]]) -> str:
         message = self.complete(messages)

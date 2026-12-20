@@ -22,6 +22,20 @@ class FakeResponse:
         return self.payload
 
 
+class FakeStreamingResponse:
+    def __init__(self, lines: list[str]) -> None:
+        self.lines = iter(line.encode("utf-8") for line in lines)
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *args):
+        return False
+
+    def readline(self) -> bytes:
+        return next(self.lines, b"")
+
+
 class ModelConfigTests(unittest.TestCase):
     def test_requires_model_name(self) -> None:
         with patch.dict(os.environ, {}, clear=True):
@@ -75,6 +89,32 @@ class ModelClientTests(unittest.TestCase):
         self.assertEqual(sent["tools"], tools)
         self.assertEqual(sent["tool_choice"], "auto")
         self.assertEqual(message["tool_calls"], [])
+
+    @patch("lz_ai.model.urlopen")
+    def test_stream_reply_yields_incremental_content(self, mock_urlopen) -> None:
+        mock_urlopen.return_value = FakeStreamingResponse([
+            'data: {"choices":[{"delta":{"role":"assistant"}}]}\n',
+            'data: {"choices":[{"delta":{"content":"Olá "}}]}\n',
+            ': keep-alive\n',
+            'data: {"choices":[{"delta":{"content":"mundo!"}}]}\n',
+            'data: [DONE]\n',
+        ])
+        client = OpenAICompatibleModel(
+            ModelConfig("http://localhost:11434/v1", "local-model")
+        )
+        fragments = list(client.stream_reply([{"role": "user", "content": "Oi"}]))
+        self.assertEqual(fragments, ["Olá ", "mundo!"])
+        sent = json.loads(mock_urlopen.call_args.args[0].data.decode("utf-8"))
+        self.assertTrue(sent["stream"])
+
+    @patch("lz_ai.model.urlopen")
+    def test_stream_reply_rejects_invalid_event(self, mock_urlopen) -> None:
+        mock_urlopen.return_value = FakeStreamingResponse(["data: not-json\n"])
+        client = OpenAICompatibleModel(
+            ModelConfig("http://localhost:11434/v1", "local-model")
+        )
+        with self.assertRaises(ModelError):
+            list(client.stream_reply([{"role": "user", "content": "Oi"}]))
 
 
 if __name__ == "__main__":
