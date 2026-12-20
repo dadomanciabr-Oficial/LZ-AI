@@ -59,6 +59,23 @@ class ModelClientTests(unittest.TestCase):
         with self.assertRaises(ModelError):
             client.reply([{"role": "user", "content": "Oi"}])
 
+    @patch("lz_ai.model.urlopen")
+    def test_complete_sends_tool_definitions(self, mock_urlopen) -> None:
+        mock_urlopen.return_value = FakeResponse(
+            {"choices": [{"message": {"content": None, "tool_calls": []}}]}
+        )
+        client = OpenAICompatibleModel(
+            ModelConfig("https://example.invalid/v1", "test-model", "test-key")
+        )
+        tools = [{"type": "function", "function": {"name": "read_project_file"}}]
+        message = client.complete(
+            [{"role": "user", "content": "Leia o README"}], tools=tools
+        )
+        sent = json.loads(mock_urlopen.call_args.args[0].data.decode("utf-8"))
+        self.assertEqual(sent["tools"], tools)
+        self.assertEqual(sent["tool_choice"], "auto")
+        self.assertEqual(message["tool_calls"], [])
+
 
 if __name__ == "__main__":
     unittest.main()
