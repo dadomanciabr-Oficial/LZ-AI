@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 from pathlib import Path
+import unicodedata
 from typing import Any
 
 from lz_ai import __version__
@@ -14,10 +15,10 @@ from lz_ai.workspace import Workspace
 
 
 def _safe_terminal_text(value: str) -> str:
-    """Remove controles que poderiam manipular a saída do terminal."""
+    """Remove controles e caracteres de formatação que poderiam falsificar o diff."""
     return "".join(
         char for char in value
-        if char in "\n\t" or (ord(char) >= 32 and ord(char) != 127)
+        if char in "\n\t" or unicodedata.category(char) not in {"Cc", "Cf", "Cs"}
     )
 
 
