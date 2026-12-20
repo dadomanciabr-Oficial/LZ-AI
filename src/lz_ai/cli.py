@@ -180,8 +180,18 @@ def run_chat(
                 answer = agent.run(messages) if agent else model.reply(messages)
                 messages.append({"role": "assistant", "content": answer})
                 print(f"\nLZ AI: {_safe_terminal_text(answer)}")
-                state.transition(VoiceState.SPEAKING)
-                voice_io.speak(answer)
+                while True:
+                    state.transition(VoiceState.SPEAKING)
+                    interruption = voice_io.speak(answer)
+                    if not interruption:
+                        break
+                    state.transition(VoiceState.INTERRUPTED)
+                    print(f"\\nVocê me interrompeu: {_safe_terminal_text(interruption)}")
+                    messages.append({"role": "user", "content": interruption})
+                    state.transition(VoiceState.THINKING)
+                    answer = agent.run(messages) if agent else model.reply(messages)
+                    messages.append({"role": "assistant", "content": answer})
+                    print(f"\\nLZ AI: {_safe_terminal_text(answer)}")
                 state.transition(VoiceState.LISTENING)
             except (EOFError, KeyboardInterrupt):
                 print("\nAté mais!")
