@@ -8,6 +8,7 @@
 #include <iostream>
 #include <string>
 #include <vector>
+#include <algorithm>
 
 namespace {
 
@@ -95,6 +96,26 @@ bool create_workspace_directory(std::wstring& path) {
     return true;
 }
 
+bool create_sanitized_environment(std::vector<wchar_t>& block) {
+    LPWCH inherited = GetEnvironmentStringsW();
+    if (!inherited) { print_error(L"GetEnvironmentStringsW"); return false; }
+    const std::vector<std::wstring> allowed = {L"LOCALAPPDATA", L"SYSTEMROOT", L"WINDIR", L"PATH", L"TEMP", L"TMP", L"PATHEXT", L"COMSPEC"};
+    for (const wchar_t* entry = inherited; *entry; entry += wcslen(entry) + 1) {
+        std::wstring value(entry);
+        const size_t separator = value.find(L'=', value[0] == L'=' ? 1 : 0);
+        if (separator == std::wstring::npos) continue;
+        std::wstring name = value.substr(0, separator);
+        std::transform(name.begin(), name.end(), name.begin(), [](wchar_t ch) { return static_cast<wchar_t>(towupper(ch)); });
+        if (std::find(allowed.begin(), allowed.end(), name) != allowed.end()) {
+            block.insert(block.end(), value.begin(), value.end());
+            block.push_back(L'\0');
+        }
+    }
+    FreeEnvironmentStringsW(inherited);
+    block.push_back(L'\0');
+    return true;
+}
+
 bool create_external_canary(std::wstring& path) {
     wchar_t temp_directory[MAX_PATH] = {};
     const DWORD length = GetTempPathW(MAX_PATH, temp_directory);
@@ -139,6 +160,12 @@ bool create_external_canary(std::wstring& path) {
 int wmain(int argc, wchar_t* argv[]) {
     // O filho precisa usar o workspace autorizado e ser bloqueado fora dele.
     if (argc == 8 && std::wstring(argv[1]) == L"--try-access") {
+        DWORD secret_size = GetEnvironmentVariableW(L"LZAI_TEST_SECRET", nullptr, 0);
+        if (secret_size != 0 || GetLastError() != ERROR_ENVVAR_NOT_FOUND) {
+            std::wcerr << L"FALHA: variável de ambiente-canário foi herdada pelo AppContainer.\\n";
+            return 5;
+        }
+        std::wcout << L"Variável de ambiente-canário não foi transmitida ao AppContainer.\\n";
         const std::wstring workspace_file = std::wstring(argv[2]) + L"\\inside.txt";
         Handle inside_file(CreateFileW(workspace_file.c_str(), GENERIC_WRITE, 0, nullptr,
                                        CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr));
@@ -274,6 +301,7 @@ int wmain(int argc, wchar_t* argv[]) {
     }
 
     // Este teste tenta ler, escrever e excluir arquivos temporários fora da área autorizada.
+    if (!SetEnvironmentVariableW(L"LZAI_TEST_SECRET", L"PRIVATE_TEST_CANARY")) { print_error(L"SetEnvironmentVariableW (canário)"); return 1; }
     const std::wstring profile_name =
         L"LZAI.FileAccessProbe." + std::to_wstring(GetCurrentProcessId());
     PSID appcontainer_sid = nullptr;
@@ -300,6 +328,7 @@ int wmain(int argc, wchar_t* argv[]) {
     SOCKET loopback_listener = INVALID_SOCKET;
     bool winsock_started = false;
     auto cleanup = [&]() {
+        SetEnvironmentVariableW(L"LZAI_TEST_SECRET", nullptr);
         if (loopback_listener != INVALID_SOCKET) {
             closesocket(loopback_listener);
             loopback_listener = INVALID_SOCKET;
@@ -472,6 +501,13 @@ int wmain(int argc, wchar_t* argv[]) {
         return 1;
     }
 
+    std::vector<wchar_t> sanitized_environment;
+    if (!create_sanitized_environment(sanitized_environment)) {
+        DeleteProcThreadAttributeList(attributes);
+        cleanup();
+        return 1;
+    }
+
     STARTUPINFOEXW startup{};
     startup.StartupInfo.cb = sizeof(startup);
     startup.lpAttributeList = attributes;
@@ -479,8 +515,8 @@ int wmain(int argc, wchar_t* argv[]) {
 
     const BOOL created = CreateProcessW(
         executable.c_str(), command_line.data(), nullptr, nullptr, FALSE,
-        CREATE_SUSPENDED | EXTENDED_STARTUPINFO_PRESENT,
-        nullptr, nullptr, &startup.StartupInfo, &process_info
+        CREATE_SUSPENDED | EXTENDED_STARTUPINFO_PRESENT | CREATE_UNICODE_ENVIRONMENT,
+        sanitized_environment.data(), nullptr, &startup.StartupInfo, &process_info
     );
     DeleteProcThreadAttributeList(attributes);
     if (!created) {
