@@ -15,6 +15,8 @@ import tempfile
 import time
 import wave
 
+from lz_ai.voice import AdaptiveVoiceGate
+
 
 class VoiceAudioError(RuntimeError):
     """Erro de configuração ou dispositivo de áudio local."""
@@ -140,6 +142,7 @@ class LocalVoiceIO:
         silent_blocks = 0
         started_at = time.monotonic()
         speech_started_at: float | None = None
+        voice_gate = AdaptiveVoiceGate(self.threshold)
 
         if announce:
             print("Escutando... fale normalmente. (Ctrl+C para sair)")
@@ -158,18 +161,19 @@ class LocalVoiceIO:
                         print("Aviso: alguns dados do microfone foram perdidos.")
                     chunk = bytes(data)
                     level = self._rms(chunk)
+                    detected_speech = voice_gate.is_speech(level)
                     if not speaking:
                         pre_roll.append(chunk)
                         if len(pre_roll) > 4:
                             pre_roll.pop(0)
-                        if level >= self.threshold:
+                        if detected_speech:
                             speaking = True
                             speech_started_at = time.monotonic()
                             captured.extend(pre_roll)
                             pre_roll.clear()
                     else:
                         captured.append(chunk)
-                        if level < self.threshold:
+                        if not detected_speech:
                             silent_blocks += 1
                         else:
                             silent_blocks = 0
@@ -275,6 +279,7 @@ class LocalVoiceIO:
             speech_started = False
             silent_blocks = 0
             speech_started_at: float | None = None
+            voice_gate = AdaptiveVoiceGate(self.barge_in_threshold)
 
             def callback(indata, outdata, frames, time_info, status):
                 nonlocal playback_offset, speech_started, silent_blocks, speech_started_at
@@ -282,18 +287,19 @@ class LocalVoiceIO:
                     pass
                 incoming = bytes(indata)
                 level = self._rms(incoming)
+                detected_speech = voice_gate.is_speech(level)
                 if not speech_started:
                     pre_roll.append(incoming)
                     if len(pre_roll) > 4:
                         pre_roll.pop(0)
-                    if level >= self.barge_in_threshold:
+                    if detected_speech:
                         speech_started = True
                         speech_started_at = time.monotonic()
                         captured.extend(pre_roll)
                         pre_roll.clear()
                 else:
                     captured.append(incoming)
-                    if level < self.barge_in_threshold:
+                    if not detected_speech:
                         silent_blocks += 1
                     else:
                         silent_blocks = 0

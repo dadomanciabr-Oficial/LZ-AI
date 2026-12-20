@@ -3,6 +3,7 @@
 import unittest
 
 from lz_ai.voice import (
+    AdaptiveVoiceGate,
     VoiceConfig,
     VoiceState,
     VoiceStateError,
@@ -102,6 +103,32 @@ class SpeechChunkTests(unittest.TestCase):
 
     def test_empty_text_returns_no_chunks(self):
         self.assertEqual(split_speech_chunks("  \n "), [])
+
+
+class AdaptiveVoiceGateTests(unittest.TestCase):
+    def test_adapts_start_threshold_to_steady_background_noise(self):
+        gate = AdaptiveVoiceGate(base_threshold=500, noise_multiplier=2.0)
+        for _ in range(20):
+            self.assertFalse(gate.is_speech(300))
+        self.assertGreater(gate.start_threshold, 500)
+        self.assertTrue(gate.is_speech(800))
+
+    def test_hysteresis_keeps_speech_active_between_start_and_stop(self):
+        gate = AdaptiveVoiceGate(base_threshold=500)
+        self.assertTrue(gate.is_speech(700))
+        self.assertTrue(gate.is_speech(400))
+        self.assertFalse(gate.is_speech(200))
+        self.assertFalse(gate.active)
+
+    def test_rejects_invalid_levels_and_configuration(self):
+        with self.assertRaises(ValueError):
+            AdaptiveVoiceGate(base_threshold=50)
+        gate = AdaptiveVoiceGate()
+        with self.assertRaises(ValueError):
+            gate.is_speech(float("nan"))
+        with self.assertRaises(ValueError):
+            gate.is_speech(-1)
+
 
 
 if __name__ == "__main__":
