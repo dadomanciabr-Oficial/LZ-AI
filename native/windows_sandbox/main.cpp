@@ -438,7 +438,7 @@ bool run_job_object_process_memory_limit_config_test() {
     }
     DWORD exit_code = 1;
     if (!GetExitCodeProcess(process.get(), &exit_code) || exit_code != 0) {
-        std::wcerr << L"Falha: helper de validação da configuração terminou com erro.\n";
+        std::wcerr << L"Falha: helper de validação da configuração terminou com código \n";
         return false;
     }
 
