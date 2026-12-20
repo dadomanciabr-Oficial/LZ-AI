@@ -139,7 +139,15 @@ class SandboxRunner:
                 "cancelled": True,
                 "isolated": False,
             }
-        result = self.backend.run(tuple(command), self.policy)
+        try:
+            result = self.backend.run(tuple(command), self.policy)
+        except SandboxUnavailableError:
+            raise
+        except Exception as exc:
+            raise SandboxUnavailableError(
+                "O backend de sandbox falhou durante a execução. "
+                "A solicitação foi interrompida e não haverá fallback sem isolamento."
+            ) from exc
         if not isinstance(result, SandboxResult):
             raise SandboxUnavailableError(
                 "Backend inválido: resultado não corresponde ao contrato da sandbox."
