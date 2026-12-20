@@ -29,7 +29,8 @@
 - [x] Execução inicial de testes Python e compilação com limites de tempo e saída.
 - [ ] Criar checkpoints Git e permitir operações de escrita com confirmação.
 - [ ] Implementar ciclo de correção com limite de tentativas e revisão do diff antes de aplicar.
-- [x] Definir contrato Python de política/backend/resultado e falha fechada, sem fallback para subprocess comum.\n- [ ] Implementar backend real AppContainer + Job Objects e validar runtime/workspace antes de liberar execução.
+- [x] Definir contrato Python de política/backend/resultado e falha fechada, sem fallback para subprocess comum.
+- [ ] Implementar backend real AppContainer + Job Objects e validar runtime/workspace antes de liberar execução.
 
 ## Fase 3 — Visão e interface
 - [ ] Captura de tela sob solicitação.
@@ -57,8 +58,11 @@
 - [x] Timeout de 120 segundos por padrão e limite de 10 comandos por sessão.
 - [x] Remoção de variáveis de ambiente comuns de segredos antes de iniciar o processo filho.
 - [x] Limitar a memória da captura de saída e continuar drenando o pipe para evitar bloqueio do processo.
-- [x] Criar interface Python de sandbox com política explícita, backend substituível e recusa por padrão quando indisponível.\n- [ ] Implementar e testar isolamento real de processos no Windows 11; sem confundir diretório de trabalho com isolamento.
+- [x] Criar interface Python de sandbox com política explícita, backend substituível e recusa por padrão quando indisponível.
+- [x] Provar em CI Windows que AppContainer acessa o workspace explicitamente autorizado e recebe `ERROR_ACCESS_DENIED` para leitura, escrita e exclusão de canários externos.
+- [x] Provar em CI Windows que um listener TCP IPv4 loopback validado não recebe conexão do processo AppContainer sem capabilities de rede.
+- [ ] Implementar e testar isolamento real de processos no Windows 11; sem confundir diretório de trabalho com isolamento.
 - [ ] Projetar integração WSL2 separada, sem tratar o WSL como sandbox automaticamente.
 - [ ] Expandir comandos de build para outras linguagens após testes de segurança e compatibilidade.
 
-**Limitação atual:** o executor não é uma sandbox. Código Python executado nos testes ainda pode acessar recursos permitidos à conta do usuário. A integração WSL2 para builds Linux também ainda não está implementada. O isolamento real e os fluxos de build devem ser validados antes de anunciar essas capacidades.
+**Limitação atual:** os testes nativos demonstram somente controles específicos do AppContainer em um runner Windows descartável: acesso ao workspace autorizado, bloqueio de três operações em arquivos externos e ausência de conexão em uma tentativa TCP IPv4 para loopback. Eles não comprovam bloqueio universal de rede, proteção de credenciais, isolamento do runtime Python, controle completo de processos descendentes ou todos os limites de recursos. O executor não é uma sandbox pronta para uso geral: código Python executado nos testes ainda pode acessar recursos permitidos à conta do usuário. A integração WSL2 para builds Linux também ainda não está implementada. O isolamento real e os fluxos de build devem ser validados antes de anunciar essas capacidades.
