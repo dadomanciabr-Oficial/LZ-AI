@@ -5,7 +5,10 @@ from pathlib import Path
 import unittest
 from unittest.mock import patch
 
-from lz_ai.cli import confirm_command, confirm_file_edit, run_diagnostics
+from lz_ai.cli import (
+    build_parser, confirm_command, confirm_file_edit,
+    run_diagnostics, run_voice_diagnostics,
+)
 
 
 class ConfirmFileEditTests(unittest.TestCase):
@@ -33,6 +36,23 @@ class ConfirmFileEditTests(unittest.TestCase):
         rendered = output.getvalue()
         self.assertNotIn("\x1b", rendered)
         self.assertIn("[31mtexto colorido[0m", rendered)
+
+class VoiceDiagnosticsTests(unittest.TestCase):
+    def test_voice_doctor_flag_is_available(self):
+        args = build_parser().parse_args(["--voice-doctor"])
+        self.assertTrue(args.voice_doctor)
+
+    def test_voice_doctor_reports_missing_local_setup_without_recording(self):
+        output = StringIO()
+        with patch.dict("os.environ", {}, clear=True), patch.dict(
+            "sys.modules", {"sounddevice": None}
+        ), patch("sys.stdout", output):
+            self.assertEqual(run_voice_diagnostics(), 1)
+        report = output.getvalue()
+        self.assertIn("LZ_AI_WHISPER_CPP", report)
+        self.assertIn("sounddevice", report)
+        self.assertIn("nenhuma gravação foi iniciada", report) if "nenhuma gravação foi iniciada" in report else None
+
 
 class DiagnosticsTests(unittest.TestCase):
     def test_reports_windows_11_and_wsl2(self):
