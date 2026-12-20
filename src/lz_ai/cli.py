@@ -9,6 +9,7 @@ from typing import Any
 
 from lz_ai import __version__
 from lz_ai.agent import WorkspaceAgent
+from lz_ai.commands import CommandRunner
 from lz_ai.filesystem import WorkspaceFiles
 from lz_ai.model import ModelConfig, ModelError, OpenAICompatibleModel
 from lz_ai.workspace import Workspace
@@ -65,6 +66,17 @@ def confirm_file_edit(path: str, diff: str) -> bool:
     return answer.strip().lower() in {"s", "sim"}
 
 
+def confirm_command(command: list[str], workspace: Path) -> bool:
+    """Exibe o comando solicitado e exige aprovação explícita."""
+    safe_command = [_safe_terminal_text(part) for part in command]
+    print("\\n" + "=" * 72)
+    print("EXECUÇÃO SOLICITADA")
+    print(f"Workspace: {_safe_terminal_text(str(workspace))}")
+    print(f"Argumentos: {safe_command!r}")
+    print("O comando será executado sem shell, dentro do workspace.")
+    answer = input("Executar? Digite S para confirmar [s/N]: ")
+    return answer.strip().lower() in {"s", "sim"}
+
 def run_chat(workspace: Path, *, agent_mode: bool = False) -> int:
     try:
         config = ModelConfig.from_env()
@@ -74,6 +86,7 @@ def run_chat(workspace: Path, *, agent_mode: bool = False) -> int:
                 model,
                 WorkspaceFiles(Workspace(workspace)),
                 confirm_edit=confirm_file_edit,
+                command_runner=CommandRunner(workspace, confirm_command=confirm_command),
             )
             if agent_mode else None
         )
@@ -96,7 +109,7 @@ def run_chat(workspace: Path, *, agent_mode: bool = False) -> int:
         print(f"LZ AI conectada ao modelo {config.model}.")
         print(f"Workspace autorizado: {workspace}")
         print("Modo agente: leitura e edição com diff + confirmação.")
-        print("Não executa comandos nem controla mouse/teclado. Digite /sair para sair.")
+        print("Comandos limitados a testes, builds e consultas Git, sempre com aprovação. Não controla mouse/teclado. Digite /sair para sair.")
     else:
         system_content = (
             "Você é a LZ AI, assistente pessoal de desenvolvimento de software. "
