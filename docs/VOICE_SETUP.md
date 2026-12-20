@@ -7,10 +7,10 @@ O modo de voz inicial usa ferramentas locais e não envia gravações de áudio 
 - Escuta pelo microfone e detecta o fim de uma frase por silêncio.
 - Transcreve em português com Whisper.cpp.
 - Envia o texto transcrito ao modelo configurado no LZ-AI.
-- Sintetiza a resposta com Piper e reproduz pelo dispositivo padrão.
+- No modo conversa, recebe a resposta do modelo em streaming e começa a falar por frases completas com Piper, sem esperar o texto inteiro.
 - Funciona com `--chat --voice` ou `--agent --voice`.
 
-**Interrupção por voz:** durante a reprodução, o LZ-AI mantém o microfone aberto em modo duplex. Ao detectar sua voz, interrompe a reprodução, transcreve o que você disse e responde ao novo pedido. Use fones de ouvido para reduzir o risco de o microfone captar a própria voz do assistente. A detecção usa limiar de volume ajustável; não há cancelamento acústico de eco avançado nesta versão. A resposta ainda é sintetizada após o modelo concluir o turno, sem TTS incremental frase a frase.
+**Interrupção por voz:** durante a reprodução, o LZ-AI mantém o microfone aberto em modo duplex. Ao detectar sua voz, interrompe a reprodução, transcreve o que você disse e responde ao novo pedido. Use fones de ouvido para reduzir o risco de o microfone captar a própria voz do assistente. A detecção usa limiar de volume ajustável; não há cancelamento acústico de eco avançado nesta versão. No modo conversa, cada frase completa é sintetizada assim que chega do modelo. No modo agente, a resposta ainda é falada depois que o agente termina de executar suas etapas.
 
 ## 1. Instalar a dependência de áudio
 
