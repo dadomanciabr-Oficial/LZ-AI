@@ -159,6 +159,31 @@ bool create_external_canary(std::wstring& path) {
 
 
 int run_job_helper(int argc, wchar_t* argv[]) {
+    if (argc == 2 && std::wstring(argv[1]) == L"--job-process-limit") {
+        wchar_t executable[MAX_PATH] = {};
+        const DWORD length = GetModuleFileNameW(nullptr, executable, MAX_PATH);
+        if (length == 0 || length >= MAX_PATH) return 86;
+        std::wstring command_line = L"\\\"" + std::wstring(executable) + L"\\\" --job-descendant";
+        STARTUPINFOW startup{};
+        startup.cb = sizeof(startup);
+        PROCESS_INFORMATION child{};
+        if (CreateProcessW(executable, command_line.data(), nullptr, nullptr, FALSE,
+                           CREATE_NO_WINDOW, nullptr, nullptr, &startup, &child)) {
+            Handle child_process(child.hProcess);
+            Handle child_thread(child.hThread);
+            TerminateProcess(child_process.get(), 1);
+            WaitForSingleObject(child_process.get(), 5000);
+            std::wcerr << L"Falha: Job Object permitiu criar processo além do limite.\\n";
+            return 87;
+        }
+        const DWORD error = GetLastError();
+        if (error != ERROR_NOT_ENOUGH_QUOTA) {
+            std::wcerr << L"Falha: criação do descendente retornou erro inesperado: "
+                       << error << L"\\n";
+            return 88;
+        }
+        return 0;
+    }
     if (argc == 2 && std::wstring(argv[1]) == L"--job-descendant") {
         Sleep(INFINITE);
         return 0;
@@ -327,6 +352,70 @@ bool run_job_object_descendant_test() {
     return true;
 }
 
+bool run_job_object_active_process_limit_test() {
+    wchar_t executable[MAX_PATH] = {};
+    const DWORD length = GetModuleFileNameW(nullptr, executable, MAX_PATH);
+    if (length == 0 || length >= MAX_PATH) {
+        print_error(L"GetModuleFileNameW (limite de processos)");
+        return false;
+    }
+
+    std::wstring command_line = L"\\\"" + std::wstring(executable) + L"\\\" --job-process-limit";
+    STARTUPINFOW startup{};
+    startup.cb = sizeof(startup);
+    PROCESS_INFORMATION info{};
+    if (!CreateProcessW(executable, command_line.data(), nullptr, nullptr, FALSE,
+                        CREATE_SUSPENDED | CREATE_NO_WINDOW, nullptr, nullptr,
+                        &startup, &info)) {
+        print_error(L"CreateProcessW (limite de processos)");
+        return false;
+    }
+    Handle process(info.hProcess);
+    Handle thread(info.hThread);
+    Handle job(CreateJobObjectW(nullptr, nullptr));
+    if (!job) {
+        print_error(L"CreateJobObjectW (limite de processos)");
+        TerminateProcess(process.get(), 1);
+        WaitForSingleObject(process.get(), 5000);
+        return false;
+    }
+
+    JOBOBJECT_EXTENDED_LIMIT_INFORMATION limits{};
+    limits.BasicLimitInformation.LimitFlags =
+        JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE | JOB_OBJECT_LIMIT_ACTIVE_PROCESS;
+    limits.BasicLimitInformation.ActiveProcessLimit = 1;
+    if (!SetInformationJobObject(job.get(), JobObjectExtendedLimitInformation,
+                                 &limits, sizeof(limits)) ||
+        !AssignProcessToJobObject(job.get(), process.get())) {
+        print_error(L"Configuração do Job Object (limite de processos)");
+        TerminateProcess(process.get(), 1);
+        WaitForSingleObject(process.get(), 5000);
+        return false;
+    }
+    if (ResumeThread(thread.get()) == static_cast<DWORD>(-1)) {
+        print_error(L"ResumeThread (limite de processos)");
+        TerminateJobObject(job.get(), 1);
+        WaitForSingleObject(process.get(), 5000);
+        return false;
+    }
+
+    const DWORD wait_result = WaitForSingleObject(process.get(), 5000);
+    if (wait_result != WAIT_OBJECT_0) {
+        std::wcerr << L"Falha: helper não terminou após testar o limite de processos.\\n";
+        TerminateJobObject(job.get(), 1);
+        WaitForSingleObject(process.get(), 5000);
+        return false;
+    }
+    DWORD exit_code = 1;
+    if (!GetExitCodeProcess(process.get(), &exit_code) || exit_code != 0) {
+        std::wcerr << L"Falha: Job Object não impediu criação além do limite de processos.\\n";
+        return false;
+    }
+
+    std::wcout << L"Job Object bloqueou a criação de processo acima do limite ativo configurado.\\n";
+    return true;
+}
+
 int wmain(int argc, wchar_t* argv[]) {
     const int helper_result = run_job_helper(argc, argv);
     if (helper_result >= 0) return helper_result;
@@ -483,6 +572,7 @@ int wmain(int argc, wchar_t* argv[]) {
     }
 
     if (!run_job_object_descendant_test()) return 85;
+    if (!run_job_object_active_process_limit_test()) return 89;
 
     // Este teste tenta ler, escrever e excluir arquivos temporários fora da área autorizada.
     if (!SetEnvironmentVariableW(L"LZAI_TEST_SECRET", L"PRIVATE_TEST_CANARY")) { print_error(L"SetEnvironmentVariableW (canário)"); return 1; }
