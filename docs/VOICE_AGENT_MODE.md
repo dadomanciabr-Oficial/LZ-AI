@@ -7,7 +7,7 @@ Use `lz-ai --agent --voice` para conversar com o agente por voz enquanto ele exe
 - Whisper.cpp transcreve localmente; Piper sintetiza localmente. O áudio não é enviado à rede.
 - Uma thread dedicada é a única proprietária dos dispositivos de áudio. Ela alterna captura/transcrição e reprodução; nunca abre dois streams concorrentes.
 - A thread principal continua processando fila do agente, mensagens digitadas e aprovações enquanto Whisper.cpp ou Piper trabalham. A captura/transcrição local não bloqueia a coordenação da sessão.
-- Enquanto o agente trabalha, a interface faz pequenas janelas de escuta e aceita novas mensagens por voz ou texto. A transcrição pode levar alguns segundos; durante esse processamento, a coordenadora aguarda o Whisper.cpp terminar antes de iniciar outra captura.
+- Enquanto o agente trabalha, a interface faz pequenas janelas de escuta e aceita novas mensagens por voz ou texto. A transcrição pode levar alguns segundos; durante esse processamento, a thread de áudio aguarda o Whisper.cpp terminar antes de iniciar outra captura, enquanto a coordenadora principal continua responsiva.
 - Uma tarefa é executada por vez; mensagens seguintes entram na fila limitada e recebem o histórico atualizado.
 - Durante a fala do Piper, o fluxo duplex existente permite interromper o assistente falando. A transcrição da interrupção é enfileirada como nova mensagem.
 - O microfone não fica aberto em paralelo com outro leitor de áudio; a escuta ociosa e a reprodução duplex são coordenadas pela mesma thread.
