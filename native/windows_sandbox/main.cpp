@@ -331,8 +331,6 @@ int wmain(int argc, wchar_t* argv[]) {
     const int helper_result = run_job_helper(argc, argv);
     if (helper_result >= 0) return helper_result;
 
-    if (!run_job_object_descendant_test()) return 85;
-
     // O filho precisa usar o workspace autorizado e ser bloqueado fora dele.
     if (argc == 8 && std::wstring(argv[1]) == L"--try-access") {
         wchar_t current_directory[MAX_PATH] = {};
@@ -483,6 +481,8 @@ int wmain(int argc, wchar_t* argv[]) {
         }
         return 20;
     }
+
+    if (!run_job_object_descendant_test()) return 85;
 
     // Este teste tenta ler, escrever e excluir arquivos temporários fora da área autorizada.
     if (!SetEnvironmentVariableW(L"LZAI_TEST_SECRET", L"PRIVATE_TEST_CANARY")) { print_error(L"SetEnvironmentVariableW (canário)"); return 1; }
