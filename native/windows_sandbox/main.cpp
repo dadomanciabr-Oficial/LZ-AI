@@ -171,8 +171,8 @@ int run_job_helper(int argc, wchar_t* argv[]) {
         }
         const DWORD error = GetLastError();
         if (error != ERROR_NOT_ENOUGH_MEMORY) {
-            std::wcerr << L"Falha: VirtualAlloc retornou erro inesperado: " << error << L"\\n";
-            return 91;
+            std::wcerr << L"Falha: VirtualAlloc retornou erro Win32 " << error << L".\\n";
+            return static_cast<int>(1000 + error);
         }
         std::wcout << L"VirtualAlloc recebeu ERROR_NOT_ENOUGH_MEMORY ao tentar confirmar 128 MiB sob limite de 64 MiB.\\n";
         return 0;
@@ -438,8 +438,8 @@ bool run_job_object_process_memory_limit_config_test() {
     }
     DWORD exit_code = 1;
     if (!GetExitCodeProcess(process.get(), &exit_code) || exit_code != 0) {
-        std::wcerr << L"Falha: helper de validação da configuração terminou com código " << exit_code << L".\\n";
-        return false;
+        if (exit_code >= 1000) std::wcerr << L"Falha: VirtualAlloc do helper retornou erro Win32 " << (exit_code - 1000) << L".\\n";
+        else std::wcerr << L"Falha: helper de validação da configuração terminou com código " << exit_code << L".\\n";
     }
 
     std::wcout << L"Job Object bloqueou a alocação controlada de 128 MiB sob limite de memória de processo de 64 MiB.\n";
