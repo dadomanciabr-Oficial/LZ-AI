@@ -224,6 +224,9 @@ class LZAIDesktop:
             self._append("system", f"Modelo ainda não conectado: {exc}\nAbra Configurações para ajustar o Ollama ou outro endpoint compatível.")
 
     def _settings(self) -> None:
+        if self.active:
+            messagebox.showinfo("Tarefa em andamento", "Aguarde a tarefa atual terminar antes de alterar as configurações.", parent=self.root)
+            return
         try:
             current = load_model_preferences()
         except ModelError as exc:
@@ -257,6 +260,9 @@ class LZAIDesktop:
         messagebox.showinfo("LZ-AI", "Preferências salvas. O aplicativo tentou conectar ao modelo.", parent=self.root)
 
     def _choose_workspace(self) -> None:
+        if self.active:
+            messagebox.showinfo("Tarefa em andamento", "Aguarde a tarefa atual terminar antes de trocar de projeto.", parent=self.root)
+            return
         chosen = filedialog.askdirectory(parent=self.root, initialdir=str(self.workspace_path),
                                          title="Escolha a pasta do projeto")
         if not chosen:
@@ -273,6 +279,9 @@ class LZAIDesktop:
         self._append("system", f"Workspace alterado para: {self.workspace_path}")
 
     def _new_chat(self) -> None:
+        if self.active:
+            messagebox.showinfo("Tarefa em andamento", "Aguarde a tarefa atual terminar antes de iniciar outra conversa.", parent=self.root)
+            return
         if self.session:
             self.session.close(wait=False)
         if self.broker:
