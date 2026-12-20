@@ -168,8 +168,11 @@ class WorkspaceFiles:
         max_bytes: int = 200_000,
     ) -> tuple[str, int, bool]:
         """Lê um trecho por linhas para permitir analisar arquivos maiores em partes."""
-        if not isinstance(start_line, int) or isinstance(start_line, bool) or start_line < 1:
-            raise ValueError("start_line precisa ser um inteiro a partir de 1.")
+        if (
+            not isinstance(start_line, int) or isinstance(start_line, bool)
+            or not 1 <= start_line <= 1_000_000
+        ):
+            raise ValueError("start_line precisa ficar entre 1 e 1.000.000.")
         if not isinstance(max_lines, int) or isinstance(max_lines, bool) or not 1 <= max_lines <= 500:
             raise ValueError("max_lines precisa ficar entre 1 e 500.")
         if max_bytes < 1:
@@ -184,9 +187,20 @@ class WorkspaceFiles:
         total_bytes = 0
         try:
             with path.open("rb") as stream:
+                skipped_bytes = 0
                 for _ in range(start_line - 1):
-                    if not stream.readline():
+                    skipped_line = stream.readline(max_bytes + 1)
+                    if not skipped_line:
                         break
+                    if len(skipped_line) > max_bytes:
+                        raise FileAccessError(
+                            f"Uma linha anterior excede o limite de {max_bytes} bytes."
+                        )
+                    skipped_bytes += len(skipped_line)
+                    if skipped_bytes > max_bytes * 10:
+                        raise FileAccessError(
+                            "Trecho muito distante; leia o arquivo em blocos sequenciais."
+                        )
                 while len(lines) < max_lines:
                     position = stream.tell()
                     line = stream.readline()
