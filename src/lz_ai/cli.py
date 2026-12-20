@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import argparse
+import os
 from pathlib import Path
+import shutil
 import unicodedata
 from typing import Any
 
@@ -50,6 +52,11 @@ def build_parser() -> argparse.ArgumentParser:
         "--voice",
         action="store_true",
         help="Ativa conversa por voz local (requer Whisper.cpp, Piper e extra de áudio).",
+    )
+    parser.add_argument(
+        "--voice-doctor",
+        action="store_true",
+        help="Verifica executáveis, modelos e dispositivos de áudio sem gravar nem enviar áudio.",
     )
     parser.add_argument(
         "--doctor",
@@ -112,6 +119,74 @@ def run_diagnostics() -> int:
         print("Aviso: o LZ-AI foi planejado para rodar no Windows 11.")
         print("O diagnóstico não instala nem modifica componentes.")
     return 0
+
+
+def run_voice_diagnostics() -> int:
+    """Verifica a configuração local de voz sem capturar nem transmitir áudio."""
+    print("Diagnóstico de voz local")
+    print("Este comando não grava, reproduz nem envia áudio.")
+    required = {
+        "LZ_AI_WHISPER_CPP": "executável",
+        "LZ_AI_WHISPER_MODEL": "modelo",
+        "LZ_AI_PIPER": "executável",
+        "LZ_AI_PIPER_MODEL": "modelo",
+    }
+    healthy = True
+    for variable, kind in required.items():
+        value = os.getenv(variable)
+        if not value:
+            print(f"[FALTA] {variable}: variável não configurada.")
+            healthy = False
+            continue
+        path = Path(value).expanduser()
+        available = path.is_file() if kind == "modelo" or path.parent != Path(".") else False
+        if kind == "executável" and not available:
+            available = shutil.which(value) is not None
+        if available:
+            print(f"[OK] {variable}: encontrado.")
+        else:
+            print(f"[FALTA] {variable}: arquivo ou executável não encontrado.")
+            healthy = False
+
+    try:
+        import sounddevice as sd
+    except ImportError:
+        print("[FALTA] sounddevice: instale com pip install 'lz-ai[voice]'.")
+        healthy = False
+    else:
+        try:
+            devices = sd.query_devices()
+            if not devices:
+                print("[FALTA] Nenhum dispositivo de áudio foi encontrado.")
+                healthy = False
+            else:
+                default_input, default_output = sd.default.device
+                print("Dispositivos de áudio disponíveis (nenhuma gravação foi iniciada):")
+                for index, device in enumerate(devices):
+                    directions = []
+                    if device["max_input_channels"] > 0:
+                        directions.append("entrada")
+                    if device["max_output_channels"] > 0:
+                        directions.append("saída")
+                    default = []
+                    if index == default_input:
+                        default.append("microfone padrão")
+                    if index == default_output:
+                        default.append("saída padrão")
+                    suffix = f" — {', '.join(default)}" if default else ""
+                    print(
+                        f"- [{index}] {device['name']} "
+                        f"({', '.join(directions) or 'sem canais'}){suffix}"
+                    )
+        except Exception as exc:
+            print(f"[ERRO] Não foi possível consultar dispositivos: {exc}")
+            healthy = False
+
+    if healthy:
+        print("Configuração básica de voz encontrada.")
+        return 0
+    print("Corrija os itens acima antes de iniciar lz-ai --chat --voice.")
+    return 1
 
 
 def _stream_voice_response(
@@ -279,6 +354,11 @@ def run_chat(
 
 def main() -> int:
     args = build_parser().parse_args()
+    if args.voice_doctor:
+        if args.chat or args.agent or args.voice or args.doctor:
+            print("Use --voice-doctor separadamente dos modos de conversa e de --doctor.")
+            return 2
+        return run_voice_diagnostics()
     if args.doctor:
         if args.chat or args.agent or args.voice:
             print("Use --doctor separadamente de --chat, --agent e --voice.")

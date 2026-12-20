@@ -12,6 +12,10 @@ O modo de voz inicial usa ferramentas locais e não envia gravações de áudio 
 
 **Interrupção por voz:** durante a reprodução, o LZ-AI mantém o microfone aberto em modo duplex. Ao detectar sua voz, interrompe a reprodução, transcreve o que você disse e responde ao novo pedido. Use fones de ouvido para reduzir o risco de o microfone captar a própria voz do assistente. A detecção usa limiar de volume ajustável; não há cancelamento acústico de eco avançado nesta versão. No modo conversa, cada frase completa é sintetizada assim que chega do modelo. No modo agente, a resposta ainda é falada depois que o agente termina de executar suas etapas.
 
+## Diagnosticar antes de iniciar
+
+Execute `lz-ai --voice-doctor` para verificar os caminhos de Whisper.cpp e Piper, os modelos locais e a instalação de `sounddevice`, além de listar os dispositivos de entrada e saída disponíveis. O diagnóstico não grava, reproduz nem envia áudio. Corrija os itens marcados como `[FALTA]` antes de iniciar a conversa.
+
 ## 1. Instalar a dependência de áudio
 
 Dentro do ambiente virtual do LZ-AI:
