@@ -323,6 +323,11 @@ class WorkspaceAgentTests(unittest.TestCase):
             )
             self.assertEqual(result["checked_files"], 0)
             self.assertEqual(result["syntax_errors"], [])
+            self.assertEqual(result["read_errors"], [])
+            self.assertFalse(result["file_limit_reached"])
+            self.assertFalse(result["executed_code"])
+            self.assertTrue(result["ok"])
+            self.assertIn("Nenhum arquivo Python", result["message"])
 
     def test_command_tool_uses_approved_runner(self):
         with TemporaryDirectory() as folder:
