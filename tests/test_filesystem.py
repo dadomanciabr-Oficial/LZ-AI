@@ -110,7 +110,7 @@ class WorkspaceFilesTests(unittest.TestCase):
     def test_preview_nested_file_does_not_create_directories(self) -> None:
         with TemporaryDirectory() as folder:
             files = WorkspaceFiles(Workspace(folder))
-            old, diff = files.preview_text_write("src/ui/main.py", "print('oi')\\n")
+            old, diff = files.preview_text_write("src/ui/main.py", "print('oi')\n")
             self.assertIsNone(old)
             self.assertIn("src/ui/main.py", diff)
             self.assertFalse(Path(folder, "src").exists())
@@ -118,13 +118,13 @@ class WorkspaceFilesTests(unittest.TestCase):
     def test_write_creates_nested_directories_after_preview(self) -> None:
         with TemporaryDirectory() as folder:
             files = WorkspaceFiles(Workspace(folder))
-            old, _ = files.preview_text_write("src/ui/main.py", "print('oi')\\n")
+            old, _ = files.preview_text_write("src/ui/main.py", "print('oi')\n")
             files.write_text(
-                "src/ui/main.py", "print('oi')\\n", expected_current=old
+                "src/ui/main.py", "print('oi')\n", expected_current=old
             )
             self.assertEqual(
                 Path(folder, "src", "ui", "main.py").read_text(encoding="utf-8"),
-                "print('oi')\\n",
+                "print('oi')\n",
             )
 
     def test_nested_directory_creation_still_blocks_secret_paths(self) -> None:
