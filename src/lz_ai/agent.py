@@ -210,6 +210,9 @@ class WorkspaceAgent:
                         "checked_files": 0,
                         "syntax_errors": [],
                         "read_errors": [],
+                        "file_limit_reached": truncated,
+                        "executed_code": False,
+                        "ok": not truncated,
                         "message": "Nenhum arquivo Python visível foi encontrado.",
                     }, ensure_ascii=False)
 
