@@ -253,6 +253,8 @@ class LZAIDesktop:
                 "A própria ferramenta apresenta a prévia e pede aprovação; não peça "
                 "uma segunda aprovação por mensagem. Depois de cada aprovação, "
                 "continue a tarefa até concluir todos os arquivos necessários. "
+                "Pode organizar os arquivos em subpastas; a ferramenta criará as pastas "
+                "intermediárias somente depois da aprovação da edição. "
                 "Revise mentalmente imports, nomes, argumentos e fluxo principal. "
                 "Não prometa um EXE sem build validado; se a execução estiver bloqueada, "
                 "entregue o projeto-fonte e explique o que falta para compilar. "

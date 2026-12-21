@@ -107,6 +107,34 @@ class WorkspaceFilesTests(unittest.TestCase):
             files.write_text("new.txt", "novo arquivo\n", expected_current=old)
             self.assertEqual(Path(folder, "new.txt").read_text(encoding="utf-8"), "novo arquivo\n")
 
+    def test_preview_nested_file_does_not_create_directories(self) -> None:
+        with TemporaryDirectory() as folder:
+            files = WorkspaceFiles(Workspace(folder))
+            old, diff = files.preview_text_write("src/ui/main.py", "print('oi')\n")
+            self.assertIsNone(old)
+            self.assertIn("src/ui/main.py", diff)
+            self.assertFalse(Path(folder, "src").exists())
+
+    def test_write_creates_nested_directories_after_preview(self) -> None:
+        with TemporaryDirectory() as folder:
+            files = WorkspaceFiles(Workspace(folder))
+            old, _ = files.preview_text_write("src/ui/main.py", "print('oi')\n")
+            files.write_text(
+                "src/ui/main.py", "print('oi')\n", expected_current=old
+            )
+            self.assertEqual(
+                Path(folder, "src", "ui", "main.py").read_text(encoding="utf-8"),
+                "print('oi')\n",
+            )
+
+    def test_nested_directory_creation_still_blocks_secret_paths(self) -> None:
+        with TemporaryDirectory() as folder:
+            files = WorkspaceFiles(Workspace(folder))
+            with self.assertRaises(FileAccessError):
+                files.preview_text_write("secrets/nested/token.txt", "secret")
+            with self.assertRaises(FileAccessError):
+                files.preview_text_write("src/.hidden/config.py", "hidden")
+
     def test_rejects_hidden_and_credential_file_edits(self) -> None:
         with TemporaryDirectory() as folder:
             files = WorkspaceFiles(Workspace(folder))

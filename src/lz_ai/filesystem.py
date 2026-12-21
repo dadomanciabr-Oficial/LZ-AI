@@ -243,8 +243,16 @@ class WorkspaceFiles:
         _encode_content(new_content, max_bytes)
         path = self._safe_path(relative_path)
         relative = self._check_visible_path(path)
-        if not path.parent.is_dir():
-            raise FileAccessError("A pasta de destino precisa existir.")
+        if path.parent.exists():
+            if not path.parent.is_dir():
+                raise FileAccessError("A pasta de destino não é um diretório.")
+        else:
+            # A prévia não cria nada: apenas confirma que o ancestral existente é seguro.
+            ancestor = path.parent
+            while not ancestor.exists():
+                ancestor = ancestor.parent
+            if not ancestor.is_dir():
+                raise FileAccessError("Um componente do caminho de destino não é uma pasta.")
         if path.exists():
             if not path.is_file():
                 raise FileAccessError("O destino não é um arquivo regular.")
@@ -262,6 +270,28 @@ class WorkspaceFiles:
         ))
         return old_content, diff
 
+    def _ensure_parent_directories(self, path: Path) -> None:
+        """Cria pastas ausentes uma a uma, recusando links e componentes não-diretório."""
+        try:
+            relative_parent = path.parent.relative_to(self.workspace.root)
+        except ValueError as exc:
+            raise FileAccessError("Pasta de destino fora do workspace.") from exc
+
+        current = self.workspace.root
+        for part in relative_parent.parts:
+            current = current / part
+            if current.is_symlink():
+                raise FileAccessError("Pastas que passam por links simbólicos são bloqueadas.")
+            try:
+                current.mkdir()
+            except FileExistsError:
+                if current.is_symlink() or not current.is_dir():
+                    raise FileAccessError("Um componente do caminho de destino não é uma pasta.")
+            except OSError as exc:
+                raise FileAccessError(f"Não foi possível criar a pasta {current}: {exc}") from exc
+            if self._safe_path(current) != current:
+                raise FileAccessError("O caminho da pasta mudou durante a criação.")
+
     def write_text(
         self,
         relative_path: str | Path,
@@ -274,9 +304,6 @@ class WorkspaceFiles:
         encoded = _encode_content(new_content, max_bytes)
         path = self._safe_path(relative_path)
         self._check_visible_path(path)
-        if not path.parent.is_dir():
-            raise FileAccessError("A pasta de destino precisa existir.")
-
         current_content: str | None
         if path.exists():
             if not path.is_file():
@@ -288,6 +315,11 @@ class WorkspaceFiles:
             raise FileAccessError(
                 "O arquivo mudou desde a prévia. Gere um novo diff antes de tentar novamente."
             )
+
+        # Pastas intermediárias só são criadas depois da aprovação da edição.
+        self._ensure_parent_directories(path)
+        if self._safe_path(relative_path) != path:
+            raise FileAccessError("O caminho de destino mudou durante a criação das pastas.")
 
         temporary_path: str | None = None
         try:

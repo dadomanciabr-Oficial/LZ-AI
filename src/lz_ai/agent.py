@@ -60,8 +60,10 @@ TOOLS: list[dict[str, Any]] = [
         "function": {
             "name": "edit_project_file",
             "description": (
-                "Propõe uma edição de arquivo no workspace. A LZ AI deve apresentar "
-                "o diff e aguardar a confirmação explícita do usuário antes de salvar."
+                "Propõe uma edição de arquivo no workspace, inclusive em subpastas "
+                "que ainda não existem. A LZ AI deve apresentar o diff e aguardar a "
+                "confirmação explícita do usuário; pastas intermediárias só serão criadas "
+                "depois dessa aprovação."
             ),
             "parameters": {
                 "type": "object",
