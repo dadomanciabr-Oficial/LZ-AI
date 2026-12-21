@@ -227,6 +227,7 @@ class WorkspaceAgent:
     ) -> str:
         """Planeja ferramentas sem streaming e transmite somente a resposta final segura."""
         conversation = list(messages)
+        tools_executed = False
         def check_cancelled() -> None:
             if cancel_event is not None and cancel_event.is_set():
                 raise ModelError("Geração cancelada pelo usuário.")
@@ -243,7 +244,7 @@ class WorkspaceAgent:
                 # Antes, ela era descartada e o agente fazia uma segunda requisição
                 # em streaming; modelos locais pequenos às vezes encerravam essa
                 # segunda chamada sem tokens, causando "não transmitiu resposta final".
-                if isinstance(content, str) and content.strip():
+                if tools_executed and isinstance(content, str) and content.strip():
                     answer = content.strip()
                     check_cancelled()
                     if on_response_chunk is not None:
@@ -300,6 +301,7 @@ class WorkspaceAgent:
                 "content": content,
                 "tool_calls": tool_calls,
             })
+            tools_executed = True
             for call in tool_calls:
                 check_cancelled()
                 if not isinstance(call, dict):
