@@ -281,6 +281,49 @@ class WorkspaceAgentTests(unittest.TestCase):
             self.assertEqual(answer, "A edição foi cancelada.")
             self.assertEqual(target.read_text(encoding="utf-8"), "print('old')\n")
 
+    def test_static_python_validation_finds_syntax_errors_without_execution(self):
+        with TemporaryDirectory() as folder:
+            marker = Path(folder, "SHOULD_NOT_EXIST.txt")
+            Path(folder, "valid.py").write_text(
+                "def soma(a, b):\\n    return a + b\\n",
+                encoding="utf-8",
+            )
+            Path(folder, "broken.py").write_text(
+                "def quebrado(:\\n    marker = 'executado'\\n",
+                encoding="utf-8",
+            )
+            Path(folder, "side_effect.py").write_text(
+                "from pathlib import Path\\n"
+                + f"Path({str(marker)!r}).write_text('executado')\\n",
+                encoding="utf-8",
+            )
+            agent = ReadOnlyAgent(
+                FakeModel([]), WorkspaceFiles(Workspace(folder))
+            )
+            result = json.loads(
+                agent._run_tool("validate_python_project", {})
+            )
+            self.assertEqual(result["checked_files"], 3)
+            self.assertEqual(
+                [item["path"] for item in result["syntax_errors"]],
+                ["broken.py"],
+            )
+            self.assertFalse(result["ok"])
+            self.assertFalse(result["executed_code"])
+            self.assertFalse(marker.exists())
+
+    def test_static_python_validation_reports_no_python_files(self):
+        with TemporaryDirectory() as folder:
+            Path(folder, "README.md").write_text("# Projeto", encoding="utf-8")
+            agent = ReadOnlyAgent(
+                FakeModel([]), WorkspaceFiles(Workspace(folder))
+            )
+            result = json.loads(
+                agent._run_tool("validate_python_project", {})
+            )
+            self.assertEqual(result["checked_files"], 0)
+            self.assertEqual(result["syntax_errors"], [])
+
     def test_command_tool_uses_approved_runner(self):
         with TemporaryDirectory() as folder:
             class FakeRunner:
