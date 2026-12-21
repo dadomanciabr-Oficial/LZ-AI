@@ -285,16 +285,16 @@ class WorkspaceAgentTests(unittest.TestCase):
         with TemporaryDirectory() as folder:
             marker = Path(folder, "SHOULD_NOT_EXIST.txt")
             Path(folder, "valid.py").write_text(
-                "def soma(a, b):\\n    return a + b\\n",
+                "def soma(a, b):\n    return a + b\n",
                 encoding="utf-8",
             )
             Path(folder, "broken.py").write_text(
-                "def quebrado(:\\n    marker = 'executado'\\n",
+                "def quebrado(:\n    marker = 'executado'\n",
                 encoding="utf-8",
             )
             Path(folder, "side_effect.py").write_text(
-                "from pathlib import Path\\n"
-                + f"Path({str(marker)!r}).write_text('executado')\\n",
+                "from pathlib import Path\n"
+                + f"Path({str(marker)!r}).write_text('executado')\n",
                 encoding="utf-8",
             )
             agent = ReadOnlyAgent(
