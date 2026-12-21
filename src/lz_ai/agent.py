@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import ast
 import json
 import threading
 from typing import Any, Callable
@@ -14,6 +15,7 @@ from lz_ai.sandbox import SandboxRunner, SandboxUnavailableError
 _SAFE_TOOL_PROGRESS = {
     "list_project_files": "Estou verificando a estrutura do projeto.",
     "read_project_file": "Estou lendo os arquivos necessários.",
+    "validate_python_project": "Estou verificando a sintaxe dos arquivos Python.",
     "edit_project_file": "Estou preparando uma alteração; vou pedir sua autorização antes de salvar.",
     "run_project_command": "Estou verificando a execução solicitada.",
 }
@@ -51,6 +53,22 @@ TOOLS: list[dict[str, Any]] = [
                     "max_lines": {"type": "integer", "description": "Quantidade de linhas, de 1 a 500."},
                 },
                 "required": ["path"],
+                "additionalProperties": False,
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "validate_python_project",
+            "description": (
+                "Verifica a sintaxe de arquivos Python do workspace sem executar o código. "
+                "Use depois de criar ou alterar arquivos .py. Analisa até 100 arquivos "
+                "visíveis e informa erros de sintaxe e arquivos que não puderam ser lidos."
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {},
                 "additionalProperties": False,
             },
         },
@@ -177,6 +195,55 @@ class WorkspaceAgent:
                     },
                     ensure_ascii=False,
                 )
+
+            if name == "validate_python_project":
+                entries = self.files.list_files(
+                    ".", recursive=True, max_entries=101
+                )
+                truncated = len(entries) > 100
+                python_files = [
+                    entry for entry in entries[:100]
+                    if entry.path.lower().endswith(".py")
+                ]
+                if not python_files:
+                    return json.dumps({
+                        "checked_files": 0,
+                        "syntax_errors": [],
+                        "read_errors": [],
+                        "message": "Nenhum arquivo Python visível foi encontrado.",
+                    }, ensure_ascii=False)
+
+                syntax_errors: list[dict[str, object]] = []
+                read_errors: list[dict[str, str]] = []
+                for entry in python_files:
+                    try:
+                        source = self.files.read_text(
+                            entry.path, max_bytes=200_000
+                        )
+                    except (FileAccessError, ValueError) as exc:
+                        read_errors.append({
+                            "path": entry.path,
+                            "error": str(exc),
+                        })
+                        continue
+                    try:
+                        ast.parse(source, filename=entry.path)
+                    except SyntaxError as exc:
+                        syntax_errors.append({
+                            "path": entry.path,
+                            "line": exc.lineno,
+                            "column": exc.offset,
+                            "error": exc.msg,
+                        })
+
+                return json.dumps({
+                    "checked_files": len(python_files),
+                    "syntax_errors": syntax_errors[:50],
+                    "read_errors": read_errors[:50],
+                    "file_limit_reached": truncated,
+                    "executed_code": False,
+                    "ok": not syntax_errors and not read_errors and not truncated,
+                }, ensure_ascii=False)
 
             if name == "run_project_command":
                 command = arguments.get("command")
