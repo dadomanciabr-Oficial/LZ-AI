@@ -329,23 +329,27 @@ class WorkspaceAgentTests(unittest.TestCase):
 
 
 class FinalResponseFallbackTests(unittest.TestCase):
-    def test_returns_final_content_from_complete_without_second_stream_request(self):
+    def test_returns_final_content_after_tool_without_second_stream_request(self):
         with TemporaryDirectory() as folder:
             class ModelWithFinalContent(FakeModel):
                 def stream_reply(self, messages):
                     raise AssertionError("Não deveria fazer uma segunda requisição SSE")
             model = ModelWithFinalContent([
-                {"message": {"content": "Projeto criado após aprovação.", "tool_calls": []}}
+                {"message": {"content": None, "tool_calls": [{
+                    "id": "list-1",
+                    "function": {"name": "list_project_files", "arguments": "{}"},
+                }]}},
+                {"message": {"content": "Workspace analisado com sucesso.", "tool_calls": []}},
             ])
             chunks = []
             agent = ReadOnlyAgent(model, WorkspaceFiles(Workspace(folder)))
             answer = agent.run(
-                [{"role": "user", "content": "Crie um programa"}],
+                [{"role": "user", "content": "Analise o projeto"}],
                 on_response_chunk=chunks.append,
             )
-            self.assertEqual(answer, "Projeto criado após aprovação.")
-            self.assertEqual(chunks, ["Projeto criado após aprovação."])
-            self.assertEqual(model.calls, 1)
+            self.assertEqual(answer, "Workspace analisado com sucesso.")
+            self.assertEqual(chunks, ["Workspace analisado com sucesso."])
+            self.assertEqual(model.calls, 2)
 
     def test_falls_back_to_non_streaming_reply_when_stream_is_empty(self):
         with TemporaryDirectory() as folder:
