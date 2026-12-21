@@ -45,7 +45,7 @@ Configure `LZ_AI_BASE_URL`, `LZ_AI_MODEL` e, para provedores remotos, `LZ_AI_API
 
 - `lz-ai --doctor`: verifica o host Windows e lista distribuições WSL/versões sem instalar ou alterar componentes.
 - `lz-ai --chat`: conversa sem acessar arquivos.
-- `lz-ai --agent --workspace "C:\caminho\do\projeto"`: agente que lista, lê, propõe edições e solicita comandos predefinidos. Edições e comandos exigem confirmação no terminal.
+- `lz-ai --agent --workspace "C:\caminho\do\projeto"`: agente que lista, lê e propõe edições com confirmação. Também pode verificar a sintaxe de arquivos Python sem executá-los. A execução de comandos permanece bloqueada enquanto o backend de sandbox não estiver disponível.
 
 O modo agente exige um modelo/provedor com suporte a chamadas de ferramentas. Chamadas remotas podem gerar cobrança; o conteúdo dos arquivos lidos é enviado ao provedor configurado. Não salve chaves de API no repositório.
 
@@ -61,9 +61,9 @@ No modo agente com voz, o planejamento e as chamadas de ferramentas continuam se
 
 ## Estado atual
 
-O LZ-AI já possui conversa, leitura e edição de projetos com aprovação, além de uma primeira execução controlada de testes Python e consultas Git. Os comandos disponíveis são limitados, executados sem shell e exigem confirmação no terminal.
+O LZ-AI já possui conversa, leitura e edição de projetos com aprovação, além de validação estática da sintaxe Python. Essa verificação analisa os arquivos sem executar o código e ajuda a encontrar erros de sintaxe antes da entrega.
 
-**Importante:** o executor atual ainda não é uma sandbox. Código executado nos testes pode acessar recursos permitidos à conta do Windows. O workspace define o diretório de trabalho, mas não isola o processo.
+**Importante:** a execução de comandos pelo agente permanece bloqueada porque o backend de sandbox ainda não está integrado. O protótipo nativo AppContainer é apenas uma prova técnica em CI, não uma sandbox de produção. Não usamos subprocesso comum como alternativa.
 
 O diagnóstico do WSL está disponível em `lz-ai --doctor`, mas a integração WSL2 para builds Linux e o empacotamento de aplicativos Windows/Linux ainda estão no planejamento. O LZ-AI também ainda não controla mouse/teclado, navega na rede ou processa anexos multimídia.
 
