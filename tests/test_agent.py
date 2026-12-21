@@ -328,5 +328,41 @@ class WorkspaceAgentTests(unittest.TestCase):
             self.assertEqual(answer, "Execução indisponível.")
 
 
+class FinalResponseFallbackTests(unittest.TestCase):
+    def test_returns_final_content_from_complete_without_second_stream_request(self):
+        with TemporaryDirectory() as folder:
+            class ModelWithFinalContent(FakeModel):
+                def stream_reply(self, messages):
+                    raise AssertionError("Não deveria fazer uma segunda requisição SSE")
+            model = ModelWithFinalContent([
+                {"message": {"content": "Projeto criado após aprovação.", "tool_calls": []}}
+            ])
+            chunks = []
+            agent = ReadOnlyAgent(model, WorkspaceFiles(Workspace(folder)))
+            answer = agent.run(
+                [{"role": "user", "content": "Crie um programa"}],
+                on_response_chunk=chunks.append,
+            )
+            self.assertEqual(answer, "Projeto criado após aprovação.")
+            self.assertEqual(chunks, ["Projeto criado após aprovação."])
+            self.assertEqual(model.calls, 1)
+
+    def test_falls_back_to_non_streaming_reply_when_stream_is_empty(self):
+        with TemporaryDirectory() as folder:
+            class ModelWithFallback(FakeModel):
+                def stream_reply(self, messages):
+                    return iter(())
+                def reply(self, messages):
+                    return "Resposta recuperada."
+            model = ModelWithFallback([
+                {"message": {"content": None, "tool_calls": []}}
+            ])
+            agent = ReadOnlyAgent(model, WorkspaceFiles(Workspace(folder)))
+            self.assertEqual(
+                agent.run([{"role": "user", "content": "teste"}]),
+                "Resposta recuperada.",
+            )
+
+
 if __name__ == "__main__":
     unittest.main()
