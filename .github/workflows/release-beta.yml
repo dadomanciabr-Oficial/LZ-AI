@@ -57,9 +57,20 @@ jobs:
           Copy-Item scripts\run-lz-ai-cli.cmd $package
           Compress-Archive -Path (Join-Path $package "*") -DestinationPath "dist\LZ-AI-Windows-Beta.zip" -Force
 
-      - name: Publicar release Beta
+      - name: Criar release ou anexar pacote
         env:
           GH_TOKEN: ${{ github.token }}
         shell: pwsh
         run: |
-          gh release create $env:GITHUB_REF_NAME dist\LZ-AI-Windows-Beta.zip --title "LZ-AI $env:GITHUB_REF_NAME" --notes "Primeira Beta grafica do LZ-AI para Windows 11. Consulte o arquivo BETA-WINDOWS-LEIA-ME.txt incluso no pacote para requisitos, instalacao e limitacoes." --prerelease --verify-tag
+          $tag = $env:GITHUB_REF_NAME
+          $title = "LZ-AI $tag"
+          $notes = "Primeira Beta grafica do LZ-AI para Windows 11. Consulte o arquivo BETA-WINDOWS-LEIA-ME.txt incluso no pacote para requisitos, instalacao e limitacoes."
+
+          gh release view $tag --json url 2>$null
+          if ($LASTEXITCODE -ne 0) {
+            gh release create $tag dist\LZ-AI-Windows-Beta.zip --title $title --notes $notes --prerelease --verify-tag
+            if ($LASTEXITCODE -ne 0) { throw "Falha ao criar a release Beta." }
+          } else {
+            gh release upload $tag dist\LZ-AI-Windows-Beta.zip --clobber
+            if ($LASTEXITCODE -ne 0) { throw "Falha ao anexar o pacote Windows à release existente." }
+          }
