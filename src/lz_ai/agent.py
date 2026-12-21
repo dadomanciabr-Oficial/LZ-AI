@@ -227,6 +227,7 @@ class WorkspaceAgent:
     ) -> str:
         """Planeja ferramentas sem streaming e transmite somente a resposta final segura."""
         conversation = list(messages)
+        tools_executed = False
         def check_cancelled() -> None:
             if cancel_event is not None and cancel_event.is_set():
                 raise ModelError("Geração cancelada pelo usuário.")
@@ -239,8 +240,17 @@ class WorkspaceAgent:
             tool_calls = message.get("tool_calls") or []
             content = message.get("content")
             if not tool_calls:
-                # Nunca exponha o texto do turno de planejamento: somente uma nova
-                # chamada sem ferramentas pode produzir conteúdo destinado ao usuário.
+                # A resposta textual de complete() já é uma resposta final válida.
+                # Antes, ela era descartada e o agente fazia uma segunda requisição
+                # em streaming; modelos locais pequenos às vezes encerravam essa
+                # segunda chamada sem tokens, causando "não transmitiu resposta final".
+                if tools_executed and isinstance(content, str) and content.strip():
+                    answer = content.strip()
+                    check_cancelled()
+                    if on_response_chunk is not None:
+                        on_response_chunk(answer)
+                    return answer
+
                 stream_reply = getattr(self.model, "stream_reply", None)
                 if callable(stream_reply):
                     parts: list[str] = []
@@ -262,11 +272,23 @@ class WorkspaceAgent:
                     answer = "".join(parts).strip()
                     if answer:
                         return answer
-                    raise ModelError("O provedor não transmitiu uma resposta final.")
-                # Compatibilidade com adaptadores antigos/fakes sem streaming.
-                if isinstance(content, str) and content.strip():
-                    return content.strip()
-                raise ModelError("O modelo não retornou texto nem chamadas de ferramenta.")
+
+                # Última tentativa não-streaming para provedores que encerram SSE
+                # sem conteúdo. Nunca transforma uma resposta vazia em sucesso.
+                reply = getattr(self.model, "reply", None)
+                if callable(reply):
+                    check_cancelled()
+                    answer = reply(conversation)
+                    check_cancelled()
+                    if isinstance(answer, str) and answer.strip():
+                        answer = answer.strip()
+                        if on_response_chunk is not None:
+                            on_response_chunk(answer)
+                        return answer
+                raise ModelError(
+                    "O modelo encerrou sem resposta. Tente novamente ou verifique "
+                    "se o modelo local suporta chamadas de ferramentas."
+                )
             if round_index >= self.max_tool_rounds:
                 raise ModelError(
                     f"O modelo excedeu o limite de {self.max_tool_rounds} ciclos de ferramentas."
@@ -279,6 +301,7 @@ class WorkspaceAgent:
                 "content": content,
                 "tool_calls": tool_calls,
             })
+            tools_executed = True
             for call in tool_calls:
                 check_cancelled()
                 if not isinstance(call, dict):
